@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "totally-skyrim-chaos",
-  "version-semver": "0.4.3",
+  "version-semver": "0.4.4",
   "description": "GTA-V-style chaos mod for Skyrim Anniversary Edition (SKSE plugin)",
   "license": "GPL-3.0-or-later",
   "supports": "windows & x64",
