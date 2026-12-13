@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
 	TotallySkyrimChaos
-	VERSION 0.4.2
+	VERSION 0.4.3
 	LANGUAGES CXX
 )
 
