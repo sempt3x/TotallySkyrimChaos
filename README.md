@@ -77,6 +77,12 @@ double-click the .exe. Best used while the game is closed, because changes take 
 | Twitch | Channel, voting mode, chat messages, **"Sign in with Twitch"**, own Client ID |
 | Display | Size, timer bar, effect list, vote panel, font, bar colour |
 
+| ![Config tool: General page](docs/images/config-general.png) | ![Config tool: Effects page](docs/images/config-effects.png) |
+|---|---|
+| *General:* language, timing, scenes | *Effects:* turn on/off and weight every effect |
+| ![Config tool: Twitch page](docs/images/config-twitch.png) | ![Config tool: Display page](docs/images/config-display.png) |
+| *Twitch:* channel, voting mode, chat messages | *Display:* size, bars, font and colour |
+
 **Save** (or Ctrl+S) writes to `SKSE\Plugins\TotallySkyrimChaos.ini`. Comments and the order of the INI are kept,
 only the lines you changed are touched. The tool needs .NET Framework 4.8, which is part of Windows 10 and 11. If it
 is not in the mod folder, it asks for the INI.
@@ -357,6 +363,14 @@ Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf
 | Tasten | Taste anklicken und neue Taste drücken; warnt bei F5/F9, doppelten und Spieltasten |
 | Twitch | Kanal, Abstimmungsart, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
 | Anzeige | Größe, Timer-Leiste, Effektliste, Abstimmungsfeld, Schrift, Farbe der Leisten |
+
+| ![Konfig-Tool: Seite Allgemein](docs/images/config-general.png) | ![Konfig-Tool: Seite Effekte](docs/images/config-effects.png) |
+|---|---|
+| *Allgemein:* Sprache, Zeiten, Szenen | *Effekte:* jeden Effekt an/aus schalten und gewichten |
+| ![Konfig-Tool: Seite Twitch](docs/images/config-twitch.png) | ![Konfig-Tool: Seite Anzeige](docs/images/config-display.png) |
+| *Twitch:* Kanal, Abstimmungsart, Chatnachrichten | *Anzeige:* Größe, Leisten, Schrift und Farbe |
+
+Die Screenshots zeigen das Tool auf Englisch. Auf Deutsch sieht es genauso aus.
 
 **Speichern** (oder Strg+S) schreibt in `SKSE\Plugins\TotallySkyrimChaos.ini`. Kommentare und Reihenfolge der INI
 bleiben erhalten, es ändern sich nur die Zeilen, die du geändert hast. Das Tool braucht .NET Framework 4.8, das in
