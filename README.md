@@ -2,6 +2,12 @@
 
 **[English](#english)** · **[Deutsch](#deutsch)**
 
+![Lydia Invasion running (top right) while chat votes on the next effect](docs/images/lydia-invasion.jpg)
+
+| ![Vote panel during a dragon fight](docs/images/vote-dragon.jpg) | ![Chat has voted: Slow Motion leads with 100%](docs/images/vote-slow-motion.jpg) |
+|---|---|
+| Vote panel during a dragon fight · *Abstimmung mitten im Drachenkampf* | Chat has voted, the leading option is highlighted · *Der Chat hat abgestimmt, die führende Option leuchtet* |
+
 ---
 
 ## English
@@ -244,6 +250,8 @@ tools/ConfigTool/       Config tool (C#, WPF, .NET Framework 4.8)
   Core/TwitchLogin.cs   Device code login and the same encrypted file as the plugin
   Model/EffectCatalog.cs  List of effects (name, duration, default weight)
 lib/commonlibsse-ng     Git submodule (alandtse/CommonLibSSE-NG, branch ng)
+docs/images/            Screenshots for this README
+THIRD-PARTY-NOTICES.md  Authors and licenses of the bundled libraries and the font
 ```
 
 To add a new effect: derive a class from `Chaos::Effect`, implement `Start()` (and `Stop()` for timed effects) and
@@ -255,9 +263,28 @@ to `tools/ConfigTool/Model/EffectCatalog.cs` (if it is missing there, the tool s
 - OBS browser source for the vote panel
 - More effects
 
+### Credits
+
+- **Development:** [sempt3x](https://github.com/sempt3x) together with Claude (Anthropic).
+- **Idea:** inspired by [Chaos Mod V](https://github.com/gta-chaos-mod/ChaosModV) for GTA V.
+- **Libraries:** [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), [Dear ImGui](https://github.com/ocornut/imgui),
+  [MinHook](https://github.com/TsudaKageyu/minhook), [nlohmann/json](https://github.com/nlohmann/json),
+  [spdlog](https://github.com/gabime/spdlog), [DirectXTK](https://github.com/microsoft/DirectXTK),
+  [DirectXMath](https://github.com/microsoft/DirectXMath) and [rapidcsv](https://github.com/d99kris/rapidcsv).
+  Authors and full license texts: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **Font:** [Barlow](https://github.com/jpt/barlow) by The Barlow Project Authors (SIL Open Font License 1.1).
+- **Required, not included:** [SKSE64](https://skse.silverlock.org/) by the SKSE team and
+  [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) by meh321.
+- **Screenshots:** taken in game with this mod.
+
+The Elder Scrolls V: Skyrim is a trademark of ZeniMax Media Inc. / Bethesda Softworks, Twitch is a trademark of
+Twitch Interactive, Inc. This is an unofficial fan mod and is not affiliated with or endorsed by them.
+
 ### License
 
-GPL-3.0-or-later (required by CommonLibSSE-NG), see `LICENSE`.
+GPL-3.0-or-later (required by CommonLibSSE-NG), see `LICENSE`. The licenses of the bundled libraries and the font
+are in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Both files are also in the zip, under
+`SKSE/Plugins/TotallySkyrimChaos/`.
 
 Font: Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), under the SIL Open Font
 License 1.1 (`SKSE/Plugins/TotallySkyrimChaos/Fonts/OFL.txt`). It is also embedded in the config tool.
@@ -510,6 +537,8 @@ tools/ConfigTool/       Konfig-Tool (C#, WPF, .NET Framework 4.8)
   Core/TwitchLogin.cs   Device-Code-Anmeldung und dieselbe verschlüsselte Datei wie das Plugin
   Model/EffectCatalog.cs  Liste der Effekte (Name, Dauer, Standardgewicht)
 lib/commonlibsse-ng     Git-Submodul (alandtse/CommonLibSSE-NG, Branch ng)
+docs/images/            Screenshots für diese README
+THIRD-PARTY-NOTICES.md  Autoren und Lizenzen der eingebauten Bibliotheken und der Schrift
 ```
 
 Einen neuen Effekt fügst du so hinzu: Klasse von `Chaos::Effect` ableiten, `Start()` (und bei
@@ -523,9 +552,29 @@ englischem Namen. Danach eine Zeile in der INI unter `[Effects]` und in
 - OBS-Browserquelle für das Abstimmungsfeld
 - Weitere Effekte
 
+### Mitwirkende und Quellen
+
+- **Entwicklung:** [sempt3x](https://github.com/sempt3x) zusammen mit Claude (Anthropic).
+- **Idee:** inspiriert von [Chaos Mod V](https://github.com/gta-chaos-mod/ChaosModV) für GTA V.
+- **Bibliotheken:** [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), [Dear ImGui](https://github.com/ocornut/imgui),
+  [MinHook](https://github.com/TsudaKageyu/minhook), [nlohmann/json](https://github.com/nlohmann/json),
+  [spdlog](https://github.com/gabime/spdlog), [DirectXTK](https://github.com/microsoft/DirectXTK),
+  [DirectXMath](https://github.com/microsoft/DirectXMath) und [rapidcsv](https://github.com/d99kris/rapidcsv).
+  Autoren und vollständige Lizenztexte: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **Schrift:** [Barlow](https://github.com/jpt/barlow) von The Barlow Project Authors (SIL Open Font License 1.1).
+- **Benötigt, nicht enthalten:** [SKSE64](https://skse.silverlock.org/) vom SKSE-Team und
+  [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) von meh321.
+- **Screenshots:** im Spiel mit dieser Mod aufgenommen.
+
+The Elder Scrolls V: Skyrim ist eine Marke von ZeniMax Media Inc. / Bethesda Softworks, Twitch eine Marke von
+Twitch Interactive, Inc. Dies ist eine inoffizielle Fan-Mod, die nicht mit ihnen verbunden ist und nicht von ihnen
+unterstützt wird.
+
 ### Lizenz
 
-GPL-3.0-or-later (vorgegeben durch CommonLibSSE-NG), siehe `LICENSE`.
+GPL-3.0-or-later (vorgegeben durch CommonLibSSE-NG), siehe `LICENSE`. Die Lizenzen der eingebauten Bibliotheken und
+der Schrift stehen in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Beide Dateien liegen auch in der Zip, unter
+`SKSE/Plugins/TotallySkyrimChaos/`.
 
 Schrift: Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), unter der SIL Open
 Font License 1.1 (`SKSE/Plugins/TotallySkyrimChaos/Fonts/OFL.txt`). Sie steckt auch im Konfig-Tool.

@@ -2,7 +2,7 @@
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.dll
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.pdb
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.ini   (only copied if missing, so your edits survive)
-#   <mod>/SKSE/Plugins/TotallySkyrimChaos/      (the HUD font and its license)
+#   <mod>/SKSE/Plugins/TotallySkyrimChaos/      (the HUD font, LICENSE.txt and THIRD-PARTY-NOTICES.md)
 #   <mod>/TotallySkyrimChaos-Konfig.exe          (config tool, if it was built)
 
 function(deploy_to target_dir overwrite_ini)
@@ -16,6 +16,9 @@ function(deploy_to target_dir overwrite_ini)
 		file(COPY "${DATA_DIR}/SKSE/Plugins/TotallySkyrimChaos.ini" DESTINATION "${plugins}")
 	endif()
 	file(COPY "${DATA_DIR}/SKSE/Plugins/TotallySkyrimChaos" DESTINATION "${plugins}")
+	# the mod's own license and the notices the bundled libraries require with every copy of the DLL
+	file(COPY_FILE "${SOURCE_DIR}/LICENSE" "${plugins}/TotallySkyrimChaos/LICENSE.txt")
+	file(COPY_FILE "${SOURCE_DIR}/THIRD-PARTY-NOTICES.md" "${plugins}/TotallySkyrimChaos/THIRD-PARTY-NOTICES.md")
 	if(TOOL AND EXISTS "${TOOL}")
 		file(COPY "${TOOL}" DESTINATION "${target_dir}")
 	endif()
