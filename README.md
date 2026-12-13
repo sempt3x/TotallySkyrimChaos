@@ -1,16 +1,278 @@
 # Totally Skyrim Chaos
 
+**[English](#english)** · **[Deutsch](#deutsch)**
+
+---
+
+## English
+
+A chaos mod in the style of the GTA V chaos mod for **Skyrim Anniversary Edition 1.7.104** (SKSE plugin).
+Every 30 seconds something random happens, or something Twitch chat voted for. A timer bar runs along the top,
+the active effects with their remaining time are on the right, the vote panel on the left, all in the look of
+Skyrim's menus: white and grey on black, letter-spaced capitals, fading lines and diamonds.
+In-game texts, chat messages and the config tool are available in **English and German**.
+
+### Requirements (game)
+
+| | |
+|---|---|
+| Skyrim | Special Edition + Anniversary Upgrade, **1.7.104** (Steam) |
+| SKSE64 | **2.3.1** or newer |
+| Address Library for SKSE Plugins | **v13** ("All in One", contains `versionlib-1-7-104-0.bin`) |
+| Mod manager | Mod Organizer 2 |
+
+There is no `.esp`, so the mod does not take up a plugin slot.
+
+### Installation
+
+Download `TotallySkyrimChaos-<version>.zip` from the [releases](https://github.com/sempt3x/TotallySkyrimChaos/releases)
+and install it in MO2 with *"Install a new mod from an archive"*.
+
+**Updating with the zip:** if you install a new version over the old one in MO2, MO2 also replaces
+`TotallySkyrimChaos.ini`. Write down your channel, keys and weights first (or back up the INI) and enter them again
+in the config tool afterwards. The Twitch login is not stored in the INI and is kept.
+
+### Building
+
+Requirements: Visual Studio 2026 with the C++ workload (it includes CMake and vcpkg), git and the .NET SDK for the
+config tool (comes with Visual Studio; without it only the plugin is built).
+
+```powershell
+git submodule update --init --recursive   # only the first time / after cloning
+.\build.ps1
+```
+
+Output:
+
+- `build\mod\SKSE\Plugins\TotallySkyrimChaos.dll` (+ `.pdb` and `.ini`)
+- `build\mod\TotallySkyrimChaos-Konfig.exe` (config tool)
+- `dist\TotallySkyrimChaos-<version>.zip`: install it in MO2 with *"Install a new mod from an archive"*
+
+Build straight into an MO2 mod folder (press F5 in MO2 afterwards):
+
+```powershell
+.\build.ps1 -DeployDir "C:\Path\to\MO2\mods\Totally Skyrim Chaos"
+```
+
+When deploying, the INI is only created if it does not exist yet, so your own changes are kept.
+
+The first build takes longer (vcpkg packages and CommonLibSSE-NG, about 15 minutes), after that only seconds.
+
+### Settings (config tool)
+
+**`TotallySkyrimChaos-Konfig.exe`** is in the mod folder. In MO2: right-click the mod → *"Open in Explorer"* →
+double-click the .exe. Best used while the game is closed, because changes take effect the next time the game starts.
+
+| Page | Contents |
+|---|---|
+| General | Language (Deutsch/English), time between effects, effect durations, chaos active right away, scenes |
+| Effects | Turn every effect on or off and weight it, with its share in percent |
+| Keys | Click a key and press the new one; warns about F5/F9, duplicates and game keys |
+| Twitch | Channel, voting mode, chat messages, **"Sign in with Twitch"**, own Client ID |
+| Display | Size, timer bar, effect list, vote panel, font, bar colour |
+
+**Save** (or Ctrl+S) writes to `SKSE\Plugins\TotallySkyrimChaos.ini`. Comments and the order of the INI are kept,
+only the lines you changed are touched. The tool needs .NET Framework 4.8, which is part of Windows 10 and 11. If it
+is not in the mod folder, it asks for the INI.
+
+You can still edit the INI directly (MO2: right-click the mod → *"Information…"* → *"INI Files"*).
+
+The tool looks like a Skyrim menu and uses the language chosen under *General → Language* (with *Automatic*, the
+language of Windows). A change applies in the tool immediately and in the game from the next start.
+
+### Language and look
+
+| INI (`[General]`) | |
+|---|---|
+| `sLanguage = auto` | Language of the game: German Skyrim = German, otherwise English |
+| `sLanguage = en` / `de` | Always English / always German (also `english`, `deutsch`, …) |
+
+The language applies to effect names, timer bar, vote panel, in-game notices and the messages in Twitch chat. The
+tool writes key names in the chosen language into the INI (`Page Down` or `Bild ab`); the plugin understands both.
+
+The in-game display uses the bundled font **Barlow Condensed** (similar to Skyrim's menu font Futura Condensed),
+bars with pointed ends like Skyrim's health and magicka bars and the white of Skyrim's menus
+(`sAccentColor = E8E3D6`). Gold (`D9B56A`) or other colours can be picked under *Display*, your own font via
+`sFontFile`.
+
+### Controls
+
+| Key | Function |
+|---|---|
+| **End** | Pause / resume chaos |
+| **Page Down** | Trigger the next effect right away (ends a running vote) |
+| **Page Up** | Test mode: trigger all effects one after another |
+| **Insert** | Twitch: sign in again / switch account (only with chat messages) |
+
+The keys can be changed by name in `SKSE\Plugins\TotallySkyrimChaos.ini` under `[Hotkeys]`, e.g. `sToggle = F7`,
+`sNextEffect = Ctrl+N` or `sTestMode = none`. F5 and F9 are quicksave and quickload in Skyrim, so don't use them.
+The keys do nothing while the console (`~`) is open.
+
+### Twitch voting
+
+1. Enter the channel name in the INI under `[Twitch]`: `sChannel = yourchannel`
+2. Start the game. The vote panel with three effects appears on the left.
+3. Chat types `1`, `2` or `3`. Every viewer has one vote per round and can change it with a new message. Only
+   messages that consist of the number alone count.
+4. When the timer at the top runs out, the winner starts (ties are decided by chance) and a new vote begins.
+
+The mod only reads the public chat, anonymously and encrypted (`wss://irc-ws.chat.twitch.tv`). That needs no
+login, password or token. If the connection drops, it reconnects by itself. The bottom line of the vote panel shows
+the status, details are in the log.
+
+Options in `[Twitch]`:
+
+| Setting | Effect |
+|---|---|
+| `bProportionalVoting = 1` | Chance matches the share of votes instead of "majority wins" |
+| `bRandomEffectOption = 1` | Fourth option "Random effect" (1, 2, 3 or 4) |
+| `bAlternateVoteNumbers = 1` | Every second round uses 4, 5, 6, so late votes don't count for the wrong option |
+
+Without a channel, the mod picks the effects itself as before.
+
+#### Chat messages (optional, with Twitch login)
+
+Reading anonymously is enough for voting. If the mod should also **write** the options and the winner **into chat**,
+it needs a login. A token is never entered by hand:
+
+| What | Who | Where |
+|---|---|---|
+| **Client ID** | built into the mod | nothing to do. Not a password, the same for all users |
+| **Login (token)** | every streamer themselves | via the browser, stored encrypted per Windows user in `Documents\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos_TwitchLogin.dat` |
+
+**Sign in with the config tool (easiest):** page *Twitch* → **"Sign in with Twitch"**. The browser opens
+`twitch.tv/activate`. Sign in there with the account that should write (your own channel or a bot account) and
+click **Authorize**. The tool turns chat messages on; then **Save**. You can also sign out and switch accounts there.
+
+**Or in game:**
+
+1. Set `bChatMessages = 1` in the INI.
+2. Start the game. The browser opens `twitch.tv/activate`. Click **Authorize** with the account you want.
+3. Switch account or sign in again: **Insert** key (`sTwitchLogin`). Sign out: delete the `.dat` file.
+
+The vote panel then shows "Signed in as …". The mod renews the login by itself and checks it every hour. A token is
+never shown or typed anywhere. When you sign in again, the old login is revoked at Twitch.
+
+The login code is deliberately not shown in game. Otherwise a viewer could see it on stream and link their own
+account. If no browser opens, the link is in the SKSE log.
+
+**Own Client ID (optional):** the mod brings its own Client ID. If you'd rather use your own Twitch application
+(the authorization page then shows your app's name, and you don't depend on the mod author's app):
+
+1. Turn on two-factor authentication for your Twitch account (Twitch requires it for developers).
+2. Register an application at <https://dev.twitch.tv/console/apps>: Redirect URL `http://localhost:3000`,
+   Category *Game Integration*, Client Type **Public**.
+3. Enter the Client ID in the INI at `sClientId =`. No client secret is needed.
+
+After changing the Client ID, the mod notices on the next start that the stored login belongs to the old Client ID
+and opens the login in the browser once.
+
+### Effects (31)
+
+**Instant:** A Dragon! Again?! · Ambush! · Angry Mob · Chicken Army · It's Raining Cheese · Instant Death ·
+Empty Pockets · Fast Travel to Nowhere · Tripped Over Your Own Feet · Divine Mercy · 1000 Septims! ·
+Tax Audit: Bankrupt · Butterfingers · FUS RO DAH! · Sudden Weather Change
+
+**Timed:** Lydia Invasion · Speedrun · Snail's Pace · Moon Jump · Giant Dragonborn · Pocket-Sized · Frozen Solid ·
+Fisheye · Invincible · Slow Motion · Double Speed · Where's the HUD? · Peace, Love and Sweetrolls · Weather Disco ·
+Earthquake · Giants and Dwarves
+
+Every effect has a weight in the INI (`0` = off).
+
+### Safety rules
+
+- During scenes and cutscenes (e.g. the cart ride into Helgen) chaos pauses so no quests break. `iChaosInScenes`
+  changes that, e.g. for chaos from the very first second of a new game: `1` = only harmless effects there
+  (healing, gold, speed, weather, slow motion, fisheye, earthquake, …), `2` = all effects (can break scenes and
+  quests, save first). Chaos always pauses in character creation.
+- *Empty Pockets* leaves quest items and hidden items of other mods in the inventory.
+- *Butterfingers* never drops quest weapons.
+- Enemies only attack you, not the townspeople.
+- If you save while an effect is running (e.g. *Speedrun*, *Giant Dragonborn*, *Lydia Invasion*), the mod remembers
+  it in the SKSE co-save and undoes the change after loading: two seconds after the loading screen, once the world
+  is fully set up.
+- *Instant Death*, *Empty Pockets* and *Tax Audit* are permanent on purpose. If you don't want that, set them to `0`
+  in the INI.
+
+### Testing
+
+1. Start a new game or use a **test save**.
+2. Start the game through SKSE (in MO2: `skse64_loader`).
+3. Check the log: `Documents\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos.log`
+   (list of all effects, spawn pools, overlay status and every triggered effect).
+4. Go through all effects one by one with **Page Up**.
+5. Twitch: enter your own channel in the INI, type `1`, `2` or `3` in your own chat (browser) and check whether the
+   percentage bars react.
+
+**Crash:** if the game crashes, the mod writes a crash report at the end of `TotallySkyrimChaos.log` (block
+`CRASH`): type of error, module and location, call stack with the mod's function names (from
+`TotallySkyrimChaos.pdb`, which is why it sits next to the DLL) and which effect was running. An installed crash
+logger (e.g. Crash Logger SSE) keeps working. The log is overwritten on the next game start, so back it up first.
+
+### Project structure
+
+```
+src/
+  main.cpp              SKSE entry point, messages (data loaded, save loaded)
+  Controller.*          Timer, weighted random pick, vote rounds, hotkeys, co-save
+  Hotkey.*              Key names from the INI ("Page Down", "Ctrl+K", "Bild ab", ...)
+  Lang.h                German/English: Tr("deutsch", "english")
+  Twitch/
+    TwitchChat.*        Chat connection (WinHTTP WebSocket), anonymous or signed in, reconnect, messages
+    TwitchAuth.*        Twitch login (device code), validate/renew/revoke, encrypted storage (DPAPI)
+    Http.*              Small HTTPS helper
+    VoteBox.*           Vote counting (thread-safe)
+  Overlay.*             Hook on IDXGISwapChain::Present, Dear ImGui setup
+  HUD.*                 Timer bar, effect list and vote panel in the style of Skyrim's menus
+  HUDTypes.h            Data the controller hands to the HUD every frame
+  Game.*                Helpers (spawning, console commands, nearby actors, spawn pools)
+  Config.*              INI parsing
+  CrashLog.*            Crash report in the log (call stack with function names from the PDB)
+  Effects/
+    Effect.h            Base class
+    SpawnEffects.cpp    Dragon, monsters, mob, chickens, cheese, Lydia
+    PlayerEffects.cpp   Death, inventory, teleport, speed, size, freeze, FOV, ...
+    WorldEffects.cpp    Fus Ro Dah, weather, slow motion, HUD, pacifism, earthquake, ...
+data/SKSE/Plugins/TotallySkyrimChaos.ini
+data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
+tools/ConfigTool/       Config tool (C#, WPF, .NET Framework 4.8)
+  Theme.xaml            Skyrim menu look (colours, lines, buttons, switches)
+  Core/Strings.cs       All texts of the tool in German and English (Core/Loc.cs switches)
+  Controls/             Tracked (letter-spaced capitals), SkyrimDialog, SettingRow
+  Core/IniFile.cs       Edits the INI without changing comments or order
+  Core/HotkeyText.cs    Key names like src/Hotkey.cpp
+  Core/TwitchLogin.cs   Device code login and the same encrypted file as the plugin
+  Model/EffectCatalog.cs  List of effects (name, duration, default weight)
+lib/commonlibsse-ng     Git submodule (alandtse/CommonLibSSE-NG, branch ng)
+```
+
+To add a new effect: derive a class from `Chaos::Effect`, implement `Start()` (and `Stop()` for timed effects) and
+register it in `Add...Effects()` with a German and an English name. Then add a line to the INI under `[Effects]` and
+to `tools/ConfigTool/Model/EffectCatalog.cs` (if it is missing there, the tool still shows the effect under "More").
+
+### Planned
+
+- OBS browser source for the vote panel
+- More effects
+
+### License
+
+GPL-3.0-or-later (required by CommonLibSSE-NG), see `LICENSE`.
+
+Font: Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), under the SIL Open Font
+License 1.1 (`SKSE/Plugins/TotallySkyrimChaos/Fonts/OFL.txt`). It is also embedded in the config tool.
+
+---
+
+## Deutsch
+
 Eine Chaos-Mod im Stil der GTA-V-Chaos-Mod für **Skyrim Anniversary Edition 1.7.104** (SKSE-Plugin).
 Alle 30 Sekunden passiert etwas Zufälliges oder etwas, das der Twitch-Chat ausgewählt hat. Oben läuft eine
 Timer-Leiste, rechts stehen die aktiven Effekte mit ihren Restzeiten, links das Abstimmungsfeld, alles im
 Look der Skyrim-Menüs: weiß und grau auf Schwarz, gesperrte Großbuchstaben, auslaufende Linien und Rauten.
 Texte im Spiel, Chatnachrichten und Konfig-Tool gibt es auf **Deutsch und Englisch**.
 
-*English:* A chaos mod in the style of the GTA V chaos mod for Skyrim AE 1.7.104. Every 30 seconds something
-random happens, or something Twitch chat voted for. All texts are available in English: set
-`sLanguage = en` in the INI or pick *English* in the config tool (`auto` follows the game's language).
-
-## Voraussetzungen (Spiel)
+### Voraussetzungen (Spiel)
 
 | | |
 |---|---|
@@ -21,7 +283,16 @@ random happens, or something Twitch chat voted for. All texts are available in E
 
 Eine eigene `.esp` gibt es nicht. Die Mod belegt also keinen Plugin-Slot.
 
-## Bauen
+### Installation
+
+`TotallySkyrimChaos-<Version>.zip` unter [Releases](https://github.com/sempt3x/TotallySkyrimChaos/releases)
+herunterladen und in MO2 über *„Mod aus Archiv installieren“* einspielen.
+
+**Update über die Zip:** Installierst du eine neue Version in MO2 über die alte, ersetzt MO2 auch die
+`TotallySkyrimChaos.ini`. Notiere dir vorher Kanal, Tasten und Gewichtungen (oder sichere die INI) und trage sie
+danach im Konfig-Tool wieder ein. Die Twitch-Anmeldung liegt nicht in der INI und bleibt erhalten.
+
+### Bauen
 
 Voraussetzungen: Visual Studio 2026 mit C++-Workload (darin sind CMake und vcpkg enthalten), git und das
 .NET SDK für das Konfig-Tool (ist bei Visual Studio dabei; fehlt es, wird nur das Plugin gebaut).
@@ -35,7 +306,7 @@ Ergebnis:
 
 - `build\mod\SKSE\Plugins\TotallySkyrimChaos.dll` (+ `.pdb` und `.ini`)
 - `build\mod\TotallySkyrimChaos-Konfig.exe` (Konfig-Tool)
-- `dist\TotallySkyrimChaos-0.4.2.zip`: in MO2 über *„Mod aus Archiv installieren“* einspielen
+- `dist\TotallySkyrimChaos-<Version>.zip`: in MO2 über *„Mod aus Archiv installieren“* einspielen
 
 Direkt in einen MO2-Mod-Ordner bauen (danach in MO2 einmal F5 drücken):
 
@@ -45,13 +316,9 @@ Direkt in einen MO2-Mod-Ordner bauen (danach in MO2 einmal F5 drücken):
 
 Die INI wird beim Deploy nur angelegt, wenn sie noch nicht existiert. Eigene Änderungen bleiben also erhalten.
 
-**Update über die Zip:** Installierst du eine neue Version in MO2 über die alte, ersetzt MO2 auch die
-`TotallySkyrimChaos.ini`. Notiere dir vorher Kanal, Tasten und Gewichtungen (oder sichere die INI) und trage sie
-danach im Konfig-Tool wieder ein. Die Twitch-Anmeldung liegt nicht in der INI und bleibt erhalten.
-
 Der erste Build dauert länger (vcpkg-Pakete und CommonLibSSE-NG, ca. 15 Minuten), danach nur noch Sekunden.
 
-## Einstellungen (Konfig-Tool)
+### Einstellungen (Konfig-Tool)
 
 Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf die Mod → *„Im Explorer öffnen“*
 → Doppelklick auf die .exe. Am besten bei geschlossenem Spiel, denn Änderungen gelten ab dem nächsten Spielstart.
@@ -74,7 +341,7 @@ Die INI lässt sich weiterhin auch direkt bearbeiten (MO2: Rechtsklick auf die M
 Das Tool sieht aus wie ein Skyrim-Menü und spricht die Sprache, die unter *Allgemein → Sprache* gewählt ist
 (bei *Automatisch* die Sprache von Windows). Ein Wechsel gilt im Tool sofort, im Spiel ab dem nächsten Start.
 
-## Sprache und Aussehen
+### Sprache und Aussehen
 
 | INI (`[General]`) | |
 |---|---|
@@ -90,7 +357,7 @@ Futura Condensed), Leisten mit spitzen Enden wie Skyrims Lebens- und Magieleiste
 Skyrim-Menüs (`sAccentColor = E8E3D6`). Gold (`D9B56A`) oder andere Farben lassen sich unter *Anzeige*
 wählen, eine eigene Schrift über `sFontFile`.
 
-## Steuerung
+### Steuerung
 
 | Taste | Funktion |
 |---|---|
@@ -103,7 +370,7 @@ Die Tasten lassen sich in `SKSE\Plugins\TotallySkyrimChaos.ini` unter `[Hotkeys]
 `sToggle = F7`, `sNextEffect = Strg+N` oder `sTestMode = keine`. F5 und F9 sind in Skyrim Schnellspeichern
 und Schnellladen, die solltest du nicht verwenden. In der Konsole (`^`) reagieren die Tasten nicht.
 
-## Twitch-Abstimmung
+### Twitch-Abstimmung
 
 1. In der INI unter `[Twitch]` den Kanalnamen eintragen: `sChannel = deinkanal`
 2. Spiel starten. Links erscheint das Abstimmungsfeld mit drei Effekten.
@@ -126,7 +393,7 @@ Optionen in `[Twitch]`:
 
 Ist kein Kanal eingetragen, wählt die Mod die Effekte wie bisher selbst aus.
 
-### Chatnachrichten (optional, mit Twitch-Anmeldung)
+#### Chatnachrichten (optional, mit Twitch-Anmeldung)
 
 Zum Abstimmen reicht das anonyme Lesen. Soll die Mod die Optionen und den Gewinner auch **in den Chat schreiben**,
 braucht sie eine Anmeldung. Ein Token wird dabei nie von Hand eingetragen:
@@ -148,7 +415,7 @@ Konto wechseln gehen dort auch.
 3. Konto wechseln oder neu anmelden: Taste **Einfg** (`sTwitchLogin`). Abmelden: die `.dat`-Datei löschen.
 
 Im Abstimmungsfeld steht dann „Angemeldet als …“. Die Mod erneuert die Anmeldung selbst und prüft sie stündlich.
-Ein Token wird nirgends angezeigt oder eingetippt.
+Ein Token wird nirgends angezeigt oder eingetippt. Beim Neu-Anmelden wird die alte Anmeldung bei Twitch widerrufen.
 
 Der Anmeldecode wird absichtlich nicht im Spiel angezeigt. Sonst könnte ein Zuschauer ihn im Stream sehen
 und sein eigenes Konto verknüpfen. Falls sich kein Browser öffnet, steht der Link im SKSE-Log.
@@ -164,7 +431,7 @@ benutzt (dann steht beim Autorisieren dein App-Name, und du hängst nicht an der
 Nach einem Wechsel der Client-ID erkennt die Mod beim nächsten Start, dass die gespeicherte Anmeldung zur alten
 Client-ID gehört, und öffnet einmal die Anmeldung im Browser.
 
-## Effekte (31)
+### Effekte (31)
 
 **Sofort:** Ein Drache! Schon wieder?! · Hinterhalt! · Wütender Mob · Hühner-Armee · Käseregen ·
 Sofort tot · Taschen geleert · Schnellreise ins Ungewisse · Über die eigenen Füße gestolpert ·
@@ -176,7 +443,7 @@ Wo ist das HUD? · Friede, Freude, Süßrolle · Wetter-Disco · Erdbeben · Rie
 
 Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
 
-## Sicherheitsregeln
+### Sicherheitsregeln
 
 - Während Szenen und Zwischensequenzen (z. B. Karrenfahrt in Helgen) pausiert das Chaos, damit keine Quests kaputtgehen.
   Mit `iChaosInScenes` lässt sich das ändern, z. B. für Chaos ab der ersten Sekunde eines neuen Spiels:
@@ -192,7 +459,7 @@ Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
 - *Sofort tot*, *Taschen geleert* und *Steuerprüfung* sind absichtlich endgültig. Wer das nicht will,
   setzt sie in der INI auf `0`.
 
-## Testen
+### Testen
 
 1. Neuen Spielstand oder **Test-Speicherstand** anlegen.
 2. Spiel über SKSE (in MO2: `skse64_loader`) starten.
@@ -208,7 +475,7 @@ Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
 Crash-Logger (z. B. Crash Logger SSE) arbeitet trotzdem weiter. Das Log wird beim nächsten Spielstart
 überschrieben, also vorher sichern.
 
-## Projektstruktur
+### Projektstruktur
 
 ```
 src/
@@ -218,7 +485,7 @@ src/
   Lang.h                Deutsch/Englisch: Tr("deutsch", "english")
   Twitch/
     TwitchChat.*        Chat-Verbindung (WinHTTP-WebSocket), anonym oder angemeldet, Neuverbinden, Nachrichten
-    TwitchAuth.*        Twitch-Anmeldung (Device-Code), Prüfen/Erneuern, verschlüsselte Speicherung (DPAPI)
+    TwitchAuth.*        Twitch-Anmeldung (Device-Code), Prüfen/Erneuern/Widerrufen, verschlüsselte Speicherung (DPAPI)
     Http.*              Kleiner HTTPS-Helfer
     VoteBox.*           Stimmenzählung (thread-sicher)
   Overlay.*             Hook auf IDXGISwapChain::Present, Dear-ImGui-Initialisierung
@@ -251,12 +518,12 @@ englischem Namen. Danach eine Zeile in der INI unter `[Effects]` und in
 `tools/ConfigTool/Model/EffectCatalog.cs` ergänzen (fehlt sie dort, zeigt das Tool den Effekt trotzdem unter
 „Weitere“ an).
 
-## Geplant
+### Geplant
 
 - OBS-Browserquelle für das Abstimmungsfeld
 - Weitere Effekte
 
-## Lizenz
+### Lizenz
 
 GPL-3.0-or-later (vorgegeben durch CommonLibSSE-NG), siehe `LICENSE`.
 
