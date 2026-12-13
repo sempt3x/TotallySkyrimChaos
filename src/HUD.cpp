@@ -455,10 +455,48 @@ namespace Chaos
 		const bool  showAuth = vote.auth != HUDAuth::kNone && !vote.authText.empty();
 		const auto  count = std::min(vote.options.size(), _voteShare.size());
 
+		// footer texts: how to vote (left) and the connection state (right, on the same line if both fit)
+		std::string numbers;
+		for (std::size_t i = 0; i < count; ++i) {
+			const bool last = i + 1 == count;
+			numbers += std::format("{}{}", i == 0 ? "" : (last ? std::string(Tr(" oder ", " or ")) : ", "s), vote.options[i].number);
+		}
+		const auto  hint = ToUpper(TrFormat("Schreibe {} in den Chat", "Type {} in chat", numbers));
+		const float hintSize = 16.0f * s;
+		const float hintSpacing = 1.5f * s;
+
+		Color       statusColor = kGrey;
+		Color       markColor = kGrey;
+		float       statusAlpha = 0.9f;
+		std::string status;
+		switch (vote.link) {
+		case HUDLink::kConnected:
+			markColor = accent;
+			status = std::format("Twitch · #{}", vote.channel);
+			break;
+		case HUDLink::kRetrying:
+			statusColor = kRed;
+			markColor = kRed;
+			status = TrFormat("Keine Verbindung zu Twitch · neuer Versuch in {} s", "No connection to Twitch · retrying in {} s", vote.retryIn);
+			break;
+		case HUDLink::kConnecting:
+		default:
+			statusAlpha = 0.5f + 0.4f * (0.5f + 0.5f * std::sin(_time * 5.0f));
+			status = Tr("Verbinde mit Twitch …", "Connecting to Twitch …");
+			break;
+		}
+		status = ToUpper(status);
+		const float statusSpacing = 1.4f * s;
+		const float statusMarkW = 16.0f * s;  // diamond + gap before the text
+		const float statusWidth = statusMarkW + SpacedTextWidth(_font, statusSize, status, statusSpacing);
+		const float hintWidth = SpacedTextWidth(_font, hintSize, hint, hintSpacing);
+		const bool  footerOneLine = hintWidth + 24.0f * s + statusWidth <= panelW;
+
 		const float lineY = panelY + headerSize + 9.0f * s;
 		const float listTop = lineY + 12.0f * s;
 		const float footerTop = listTop + static_cast<float>(count) * (rowH + rowGap) + 4.0f * s;
-		const float panelBottom = footerTop + 26.0f * s + statusSize + (showAuth ? statusSize + 9.0f * s : 0.0f);
+		const float footerBottom = footerOneLine ? footerTop + hintSize : footerTop + 26.0f * s + statusSize;
+		const float panelBottom = footerBottom + (showAuth ? 10.0f * s + statusSize : 0.0f);
 
 		const float headerAlpha = EaseOutCubic(_voteAge / 0.3f) * dim;
 
@@ -543,44 +581,19 @@ namespace Chaos
 		}
 
 		// --- footer: how to vote + connection state -------------------------------
-		std::string numbers;
-		for (std::size_t i = 0; i < count; ++i) {
-			const bool last = i + 1 == count;
-			numbers += std::format("{}{}", i == 0 ? "" : (last ? std::string(Tr(" oder ", " or ")) : ", "s), vote.options[i].number);
-		}
 		const float footerAlpha = headerAlpha;
-		const auto  hint = ToUpper(TrFormat("Schreibe {} in den Chat", "Type {} in chat", numbers));
-		y = footerTop;
-		DrawSpacedText(a_drawList, _font, 16.0f * s, { panelX, y }, Col(kText, 0.9f * footerAlpha), footerAlpha, hint, 1.5f * s, 1.0f * s);
-		y += 26.0f * s;
+		DrawSpacedText(a_drawList, _font, hintSize, { panelX, footerTop }, Col(kText, 0.9f * footerAlpha), footerAlpha, hint, hintSpacing, 1.0f * s);
 
-		Color       statusColor = kGrey;
-		Color       markColor = kGrey;
-		float       statusAlpha = 0.9f;
-		std::string status;
-		switch (vote.link) {
-		case HUDLink::kConnected:
-			markColor = accent;
-			status = std::format("Twitch · #{}", vote.channel);
-			break;
-		case HUDLink::kRetrying:
-			statusColor = kRed;
-			markColor = kRed;
-			status = TrFormat("Keine Verbindung zu Twitch · neuer Versuch in {} s", "No connection to Twitch · retrying in {} s", vote.retryIn);
-			break;
-		case HUDLink::kConnecting:
-		default:
-			statusAlpha = 0.5f + 0.4f * (0.5f + 0.5f * std::sin(_time * 5.0f));
-			status = Tr("Verbinde mit Twitch …", "Connecting to Twitch …");
-			break;
-		}
-		Diamond(a_drawList, { panelX + 5.0f * s, y + statusSize * 0.55f }, 4.0f * s, Col(markColor, statusAlpha * footerAlpha));
-		DrawSpacedText(a_drawList, _font, statusSize, { panelX + 16.0f * s, y }, Col(statusColor, statusAlpha * footerAlpha),
-			footerAlpha, ToUpper(status), 1.4f * s, 1.0f * s);
+		// same line, right-aligned like the vote count in the header; below the hint if it does not fit
+		const float statusX = footerOneLine ? panelX + panelW - statusWidth : panelX;
+		const float statusY = footerOneLine ? footerTop + (hintSize - statusSize) * 0.6f : footerTop + 26.0f * s;
+		Diamond(a_drawList, { statusX + 5.0f * s, statusY + statusSize * 0.55f }, 4.0f * s, Col(markColor, statusAlpha * footerAlpha));
+		DrawSpacedText(a_drawList, _font, statusSize, { statusX + statusMarkW, statusY }, Col(statusColor, statusAlpha * footerAlpha),
+			footerAlpha, status, statusSpacing, 1.0f * s);
 
 		// Twitch login for chat messages (only when enabled)
 		if (showAuth) {
-			y += statusSize + 9.0f * s;
+			y = footerBottom + 10.0f * s;
 			Color authColor = kGrey;
 			float authAlpha = 0.8f;
 			switch (vote.auth) {
