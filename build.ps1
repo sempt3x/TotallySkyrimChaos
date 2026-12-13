@@ -28,13 +28,13 @@ if (-not $cmake -and $vsPath) {
 }
 if (-not $cmake -or -not (Test-Path $cmake)) { throw 'cmake.exe not found.' }
 
-# Config tool (C#, .NET Framework 4.8) into build/tool; CMake packs it into the mod folder and the zip.
+# Config tool (C#, WPF on .NET 10) published as a single .exe into build/tool; CMake packs it into the mod folder and the zip.
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if ($dotnet) {
-	& $dotnet build "$PSScriptRoot\tools\ConfigTool\ConfigTool.csproj" -c Release -o "$PSScriptRoot\build\tool" --nologo -v:minimal
+	& $dotnet publish "$PSScriptRoot\tools\ConfigTool\ConfigTool.csproj" -c Release -o "$PSScriptRoot\build\tool" --nologo -v:minimal
 	if ($LASTEXITCODE -ne 0) { throw "Config tool build failed ($LASTEXITCODE)" }
 } else {
-	Write-Warning 'dotnet SDK not found: the config tool is skipped, the plugin is still built.'
+	Write-Warning '.NET 10 SDK not found: the config tool is skipped, the plugin is still built.'
 }
 
 $configureArgs = @('--preset', 'release')

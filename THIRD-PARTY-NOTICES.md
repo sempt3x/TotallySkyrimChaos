@@ -17,6 +17,8 @@ Totally Skyrim Chaos steht selbst unter GPL-3.0-or-later (siehe `LICENSE`). Es e
 | [DirectXMath](https://github.com/microsoft/DirectXMath) | Microsoft Corporation | MIT | Used by CommonLibSSE-NG |
 | [rapidcsv](https://github.com/d99kris/rapidcsv) | Kristofer Berggren | BSD-3-Clause | Used by CommonLibSSE-NG |
 | [Barlow (Barlow Condensed)](https://github.com/jpt/barlow) | The Barlow Project Authors | SIL Open Font License 1.1 | Font of the HUD and the config tool |
+| [.NET 10 runtime and libraries](https://github.com/dotnet/runtime) | .NET Foundation and Contributors | MIT (contains further components, see `DOTNET-THIRD-PARTY-NOTICES.txt`) | Bundled into the config tool (`TotallySkyrimChaos-Konfig.exe`) |
+| [WPF](https://github.com/dotnet/wpf) (Windows Desktop runtime) | .NET Foundation and Contributors | MIT | User interface of the config tool, bundled into the .exe |
 
 ---
 
@@ -464,4 +466,47 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+---
+
+## .NET 10 runtime, libraries and WPF
+
+<https://github.com/dotnet/runtime>, <https://github.com/dotnet/wpf>
+
+The config tool is published as a self-contained single file: the .NET runtime, its class libraries and WPF are
+inside `TotallySkyrimChaos-Konfig.exe`. They are licensed under the MIT license below. The .NET runtime itself
+contains further third-party components (for example zlib-ng, ICU data and Unicode data); their notices are shipped
+unchanged as `SKSE/Plugins/TotallySkyrimChaos/DOTNET-THIRD-PARTY-NOTICES.txt`, the license below also as
+`DOTNET-LICENSE.txt`.
+
+Das Konfig-Tool ist eigenständig als eine Datei veröffentlicht: .NET-Laufzeit, Klassenbibliotheken und WPF stecken in
+`TotallySkyrimChaos-Konfig.exe`. Sie stehen unter der MIT-Lizenz unten. Die Hinweise zu den Komponenten anderer
+Autoren in der .NET-Laufzeit liegen unverändert als `SKSE/Plugins/TotallySkyrimChaos/DOTNET-THIRD-PARTY-NOTICES.txt`
+bei, die Lizenz unten zusätzlich als `DOTNET-LICENSE.txt`.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

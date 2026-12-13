@@ -2,14 +2,22 @@
 
   <!--
     Konfigurations-Tool der Totally Skyrim Chaos (TotallySkyrimChaos-Konfig.exe).
-    .NET Framework 4.8 ist in Windows 10 und 11 enthalten: eine einzelne .exe, nichts zu installieren.
-    Bauen: dotnet build -c Release (build.ps1 macht das automatisch und packt die .exe in die Zip).
+    WPF auf .NET 10, als eine einzelne, eigenständige .exe veröffentlicht: Laufzeit und WPF stecken mit drin
+    (komprimiert), Spieler müssen nichts installieren. Native WPF-DLLs werden beim Start in einen Temp-Ordner entpackt.
+    Lizenzen der mitgelieferten .NET-Teile: THIRD-PARTY-NOTICES.md.
+    Bauen: dotnet publish -c Release (build.ps1 macht das automatisch und packt die .exe in die Zip).
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <AssemblyName>TotallySkyrimChaos-Konfig</AssemblyName>
     <RootNamespace>ChaosConfig</RootNamespace>
     <Version>0.4.3</Version>
@@ -24,16 +32,22 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="System.Net.Http" />
-    <Reference Include="System.Security" />
-    <!-- JavaScriptSerializer (System.Web.Extensions); the XAML compiler also needs System.Web to resolve it -->
-    <Reference Include="System.Web" />
-    <Reference Include="System.Web.Extensions" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- Barlow (SIL Open Font License, Fonts\OFL.txt), built into the .exe -->
     <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
+
+  <!--
+    The .exe contains the .NET runtime and WPF (MIT, .NET Foundation). Their license and the runtime's own third-party
+    notices must travel with it: copy them from the runtime pack that was actually bundled into the publish folder.
+    Deploy.cmake puts them next to THIRD-PARTY-NOTICES.md in SKSE\Plugins\TotallySkyrimChaos\.
+  -->
+  <Target Name="CopyDotNetNotices" AfterTargets="Publish">
+    <ItemGroup>
+      <_TscRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(_TscRuntimePack)' == ''" Text="Runtime pack Microsoft.NETCore.App not found, cannot copy the .NET license notices." />
+    <Copy SourceFiles="%(_TscRuntimePack.PackageDirectory)\LICENSE.TXT" DestinationFiles="$(PublishDir)DOTNET-LICENSE.txt" />
+    <Copy SourceFiles="%(_TscRuntimePack.PackageDirectory)\THIRD-PARTY-NOTICES.TXT" DestinationFiles="$(PublishDir)DOTNET-THIRD-PARTY-NOTICES.txt" />
+  </Target>
 
 </Project>

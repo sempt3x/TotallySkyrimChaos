@@ -24,7 +24,7 @@ namespace ChaosConfig.Core
 				return Path.GetFullPath(fromArgs);
 			}
 
-			var exeDir = AppDomain.CurrentDomain.BaseDirectory;
+			var exeDir = AppContext.BaseDirectory;  // folder of the .exe, also when published as a single file
 			var candidates = new[] {
 				Path.Combine(exeDir, "SKSE", "Plugins", IniName),
 				Path.Combine(exeDir, "Data", "SKSE", "Plugins", IniName),

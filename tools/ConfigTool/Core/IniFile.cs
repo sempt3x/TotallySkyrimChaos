@@ -33,9 +33,11 @@ namespace ChaosConfig.Core
 			try {
 				text = new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset);
 			} catch (DecoderFallbackException) {
-				// saved as ANSI by an old editor: keep it that way
-				file._encoding = Encoding.Default;
-				text = Encoding.Default.GetString(bytes, offset, bytes.Length - offset);
+				// saved as ANSI by an old editor: keep it that way. On .NET (Core) Encoding.Default is UTF-8,
+				// the Windows ANSI code page comes from the code page provider (GetEncoding(0) = system ANSI code page)
+				Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+				file._encoding = Encoding.GetEncoding(0);
+				text = file._encoding.GetString(bytes, offset, bytes.Length - offset);
 			}
 
 			if (text.Length > 0) {

@@ -2,7 +2,9 @@
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.dll
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.pdb
 #   <mod>/SKSE/Plugins/TotallySkyrimChaos.ini   (only copied if missing, so your edits survive)
-#   <mod>/SKSE/Plugins/TotallySkyrimChaos/      (the HUD font, LICENSE.txt and THIRD-PARTY-NOTICES.md)
+#   <mod>/SKSE/Plugins/TotallySkyrimChaos/      (the HUD font, LICENSE.txt and THIRD-PARTY-NOTICES.md;
+#                                                 with the config tool also DOTNET-LICENSE.txt and
+#                                                 DOTNET-THIRD-PARTY-NOTICES.txt for the .NET runtime inside the .exe)
 #   <mod>/TotallySkyrimChaos-Konfig.exe          (config tool, if it was built)
 
 function(deploy_to target_dir overwrite_ini)
@@ -21,6 +23,15 @@ function(deploy_to target_dir overwrite_ini)
 	file(COPY_FILE "${SOURCE_DIR}/THIRD-PARTY-NOTICES.md" "${plugins}/TotallySkyrimChaos/THIRD-PARTY-NOTICES.md")
 	if(TOOL AND EXISTS "${TOOL}")
 		file(COPY "${TOOL}" DESTINATION "${target_dir}")
+		# the .exe bundles the .NET runtime and WPF: their notices (copied by ConfigTool.csproj after publish)
+		get_filename_component(tool_dir "${TOOL}" DIRECTORY)
+		foreach(notice DOTNET-LICENSE.txt DOTNET-THIRD-PARTY-NOTICES.txt)
+			if(EXISTS "${tool_dir}/${notice}")
+				file(COPY "${tool_dir}/${notice}" DESTINATION "${plugins}/TotallySkyrimChaos")
+			else()
+				message(WARNING "${notice} missing next to the config tool")
+			endif()
+		endforeach()
 	endif()
 endfunction()
 

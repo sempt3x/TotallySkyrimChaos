@@ -40,8 +40,8 @@ in the config tool afterwards. The Twitch login is not stored in the INI and is 
 
 ### Building
 
-Requirements: Visual Studio 2026 with the C++ workload (it includes CMake and vcpkg), git and the .NET SDK for the
-config tool (comes with Visual Studio; without it only the plugin is built).
+Requirements: Visual Studio 2026 with the C++ workload (it includes CMake and vcpkg), git and the .NET 10 SDK for
+the config tool (comes with Visual Studio; without it only the plugin is built).
 
 ```powershell
 git submodule update --init --recursive   # only the first time / after cloning
@@ -51,7 +51,7 @@ git submodule update --init --recursive   # only the first time / after cloning
 Output:
 
 - `build\mod\SKSE\Plugins\TotallySkyrimChaos.dll` (+ `.pdb` and `.ini`)
-- `build\mod\TotallySkyrimChaos-Konfig.exe` (config tool)
+- `build\mod\TotallySkyrimChaos-Konfig.exe` (config tool, self-contained, about 60 MB)
 - `dist\TotallySkyrimChaos-<version>.zip`: install it in MO2 with *"Install a new mod from an archive"*
 
 Build straight into an MO2 mod folder (press F5 in MO2 afterwards):
@@ -84,8 +84,8 @@ double-click the .exe. Best used while the game is closed, because changes take 
 | *Twitch:* channel, voting mode, chat messages | *Display:* size, bars, font and colour |
 
 **Save** (or Ctrl+S) writes to `SKSE\Plugins\TotallySkyrimChaos.ini`. Comments and the order of the INI are kept,
-only the lines you changed are touched. The tool needs .NET Framework 4.8, which is part of Windows 10 and 11. If it
-is not in the mod folder, it asks for the INI.
+only the lines you changed are touched. The tool is a single .exe (WPF on .NET 10, runtime included), so nothing
+has to be installed. If it is not in the mod folder, it asks for the INI.
 
 You can still edit the INI directly (MO2: right-click the mod → *"Information…"* → *"INI Files"*).
 
@@ -247,7 +247,7 @@ src/
     WorldEffects.cpp    Fus Ro Dah, weather, slow motion, HUD, pacifism, earthquake, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
 data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
-tools/ConfigTool/       Config tool (C#, WPF, .NET Framework 4.8)
+tools/ConfigTool/       Config tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim menu look (colours, lines, buttons, switches)
   Core/Strings.cs       All texts of the tool in German and English (Core/Loc.cs switches)
   Controls/             Tracked (letter-spaced capitals), SkyrimDialog, SettingRow
@@ -279,6 +279,8 @@ to `tools/ConfigTool/Model/EffectCatalog.cs` (if it is missing there, the tool s
   [DirectXMath](https://github.com/microsoft/DirectXMath) and [rapidcsv](https://github.com/d99kris/rapidcsv).
   Authors and full license texts: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **Font:** [Barlow](https://github.com/jpt/barlow) by The Barlow Project Authors (SIL Open Font License 1.1).
+- **Config tool:** built on [.NET](https://github.com/dotnet/runtime) and [WPF](https://github.com/dotnet/wpf) by the
+  .NET Foundation and Contributors (MIT), both bundled into the .exe.
 - **Required, not included:** [SKSE64](https://skse.silverlock.org/) by the SKSE team and
   [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) by meh321.
 - **Screenshots:** taken in game with this mod.
@@ -294,6 +296,10 @@ are in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Both files are also i
 
 Font: Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), under the SIL Open Font
 License 1.1 (`SKSE/Plugins/TotallySkyrimChaos/Fonts/OFL.txt`). It is also embedded in the config tool.
+
+Config tool: contains the .NET 10 runtime and WPF, Copyright (c) .NET Foundation and Contributors, under the MIT
+license. The license and the notices of the components inside the .NET runtime are in the zip as
+`SKSE/Plugins/TotallySkyrimChaos/DOTNET-LICENSE.txt` and `DOTNET-THIRD-PARTY-NOTICES.txt`.
 
 ---
 
@@ -328,7 +334,7 @@ danach im Konfig-Tool wieder ein. Die Twitch-Anmeldung liegt nicht in der INI un
 ### Bauen
 
 Voraussetzungen: Visual Studio 2026 mit C++-Workload (darin sind CMake und vcpkg enthalten), git und das
-.NET SDK für das Konfig-Tool (ist bei Visual Studio dabei; fehlt es, wird nur das Plugin gebaut).
+.NET 10 SDK für das Konfig-Tool (ist bei Visual Studio dabei; fehlt es, wird nur das Plugin gebaut).
 
 ```powershell
 git submodule update --init --recursive   # nur beim ersten Mal / nach dem Klonen
@@ -338,7 +344,7 @@ git submodule update --init --recursive   # nur beim ersten Mal / nach dem Klone
 Ergebnis:
 
 - `build\mod\SKSE\Plugins\TotallySkyrimChaos.dll` (+ `.pdb` und `.ini`)
-- `build\mod\TotallySkyrimChaos-Konfig.exe` (Konfig-Tool)
+- `build\mod\TotallySkyrimChaos-Konfig.exe` (Konfig-Tool, eigenständig, etwa 60 MB)
 - `dist\TotallySkyrimChaos-<Version>.zip`: in MO2 über *„Mod aus Archiv installieren“* einspielen
 
 Direkt in einen MO2-Mod-Ordner bauen (danach in MO2 einmal F5 drücken):
@@ -373,8 +379,9 @@ Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf
 Die Screenshots zeigen das Tool auf Englisch. Auf Deutsch sieht es genauso aus.
 
 **Speichern** (oder Strg+S) schreibt in `SKSE\Plugins\TotallySkyrimChaos.ini`. Kommentare und Reihenfolge der INI
-bleiben erhalten, es ändern sich nur die Zeilen, die du geändert hast. Das Tool braucht .NET Framework 4.8, das in
-Windows 10 und 11 enthalten ist. Liegt es nicht im Mod-Ordner, fragt es nach der INI.
+bleiben erhalten, es ändern sich nur die Zeilen, die du geändert hast. Das Tool ist eine einzelne .exe
+(WPF auf .NET 10, Laufzeit enthalten), es muss also nichts installiert werden. Liegt es nicht im Mod-Ordner, fragt es
+nach der INI.
 
 Die INI lässt sich weiterhin auch direkt bearbeiten (MO2: Rechtsklick auf die Mod → *„Informationen…“* →
 *„INI-Dateien“*).
@@ -542,7 +549,7 @@ src/
     WorldEffects.cpp    Fus Ro Dah, Wetter, Zeitlupe, HUD, Pazifismus, Erdbeben, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
 data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
-tools/ConfigTool/       Konfig-Tool (C#, WPF, .NET Framework 4.8)
+tools/ConfigTool/       Konfig-Tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim-Menü-Look (Farben, Linien, Knöpfe, Schalter)
   Core/Strings.cs       alle Texte des Tools auf Deutsch und Englisch (Core/Loc.cs schaltet um)
   Controls/             Tracked (gesperrte Großbuchstaben), SkyrimDialog, SettingRow
@@ -576,6 +583,8 @@ englischem Namen. Danach eine Zeile in der INI unter `[Effects]` und in
   [DirectXMath](https://github.com/microsoft/DirectXMath) und [rapidcsv](https://github.com/d99kris/rapidcsv).
   Autoren und vollständige Lizenztexte: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **Schrift:** [Barlow](https://github.com/jpt/barlow) von The Barlow Project Authors (SIL Open Font License 1.1).
+- **Konfig-Tool:** gebaut mit [.NET](https://github.com/dotnet/runtime) und [WPF](https://github.com/dotnet/wpf) von der
+  .NET Foundation and Contributors (MIT), beide in der .exe enthalten.
 - **Benötigt, nicht enthalten:** [SKSE64](https://skse.silverlock.org/) vom SKSE-Team und
   [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) von meh321.
 - **Screenshots:** im Spiel mit dieser Mod aufgenommen.
@@ -592,3 +601,7 @@ der Schrift stehen in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Beide 
 
 Schrift: Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), unter der SIL Open
 Font License 1.1 (`SKSE/Plugins/TotallySkyrimChaos/Fonts/OFL.txt`). Sie steckt auch im Konfig-Tool.
+
+Konfig-Tool: enthält die .NET-10-Laufzeit und WPF, Copyright (c) .NET Foundation and Contributors, unter der
+MIT-Lizenz. Die Lizenz und die Hinweise zu den Komponenten in der .NET-Laufzeit liegen in der Zip als
+`SKSE/Plugins/TotallySkyrimChaos/DOTNET-LICENSE.txt` und `DOTNET-THIRD-PARTY-NOTICES.txt`.

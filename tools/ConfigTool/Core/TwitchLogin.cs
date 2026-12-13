@@ -4,11 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 
 namespace ChaosConfig.Core
 {
@@ -47,12 +47,7 @@ namespace ChaosConfig.Core
 			if (!File.Exists(a_path)) {
 				return null;
 			}
-			byte[] plain;
-			try {
-				plain = ProtectedData.Unprotect(File.ReadAllBytes(a_path), null, DataProtectionScope.CurrentUser);
-			} catch (CryptographicException) {
-				throw new LoginException("Err.Unreadable");
-			}
+			var plain = Dpapi.Unprotect(File.ReadAllBytes(a_path)) ?? throw new LoginException("Err.Unreadable");
 			try {
 				var json = Json.Parse(Encoding.UTF8.GetString(plain));
 				return new StoredLogin {
@@ -67,14 +62,13 @@ namespace ChaosConfig.Core
 
 		public static void Save(string a_path, StoredLogin a_login)
 		{
-			var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
+			var plain = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string> {
 				{ "access_token", a_login.AccessToken },
 				{ "refresh_token", a_login.RefreshToken },
 				{ "login", a_login.Login },
 			});
-			var plain = Encoding.UTF8.GetBytes(json);
 			try {
-				var encrypted = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
+				var encrypted = Dpapi.Protect(plain) ?? throw new System.ComponentModel.Win32Exception();
 				Directory.CreateDirectory(Path.GetDirectoryName(a_path));
 				File.WriteAllBytes(a_path, encrypted);
 			} finally {
@@ -250,14 +244,100 @@ namespace ChaosConfig.Core
 		}
 	}
 
+	/// <summary>
+	/// DPAPI for the current Windows user, the same call as the plugin (CryptProtectData in src/Twitch/TwitchAuth.cpp),
+	/// so both can read what the other wrote. Returns null if Windows refuses.
+	/// </summary>
+	static class Dpapi
+	{
+		const int kUiForbidden = 0x1;  // CRYPTPROTECT_UI_FORBIDDEN
+
+		[StructLayout(LayoutKind.Sequential)]
+		struct Blob
+		{
+			public int Size;
+			public IntPtr Data;
+		}
+
+		[DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+		static extern bool CryptProtectData(ref Blob a_in, string a_description, IntPtr a_entropy, IntPtr a_reserved, IntPtr a_prompt, int a_flags, out Blob a_out);
+
+		[DllImport("crypt32.dll", SetLastError = true)]
+		static extern bool CryptUnprotectData(ref Blob a_in, IntPtr a_description, IntPtr a_entropy, IntPtr a_reserved, IntPtr a_prompt, int a_flags, out Blob a_out);
+
+		[DllImport("kernel32.dll")]
+		static extern IntPtr LocalFree(IntPtr a_memory);
+
+		public static byte[] Protect(byte[] a_plain) => Run(a_plain, true);
+
+		public static byte[] Unprotect(byte[] a_encrypted) => Run(a_encrypted, false);
+
+		static byte[] Run(byte[] a_data, bool a_protect)
+		{
+			var handle = GCHandle.Alloc(a_data, GCHandleType.Pinned);
+			try {
+				var input = new Blob { Size = a_data.Length, Data = handle.AddrOfPinnedObject() };
+				var ok = a_protect ?
+					CryptProtectData(ref input, "TotallySkyrimChaos Twitch", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, kUiForbidden, out var output) :
+					CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, kUiForbidden, out output);
+				if (!ok) {
+					return null;
+				}
+				try {
+					var result = new byte[output.Size];
+					Marshal.Copy(output.Data, result, 0, output.Size);
+					if (!a_protect) {
+						// the decrypted copy in Windows memory holds the tokens: wipe it before freeing
+						Marshal.Copy(new byte[output.Size], 0, output.Data, output.Size);
+					}
+					return result;
+				} finally {
+					LocalFree(output.Data);
+				}
+			} finally {
+				handle.Free();
+			}
+		}
+	}
+
+	/// <summary>
+	/// Minimal JSON for the few Twitch answers: an object becomes a dictionary with string, int (number that fits),
+	/// double, bool, object[] or null values, like JavaScriptSerializer did in the .NET Framework version.
+	/// </summary>
 	static class Json
 	{
 		public static Dictionary<string, object> Parse(string a_text)
 		{
 			try {
-				return new JavaScriptSerializer().DeserializeObject(a_text) as Dictionary<string, object> ?? new Dictionary<string, object>();
+				using (var document = JsonDocument.Parse(a_text)) {
+					return ToValue(document.RootElement) as Dictionary<string, object> ?? new Dictionary<string, object>();
+				}
 			} catch (Exception) {
 				return new Dictionary<string, object>();
+			}
+		}
+
+		static object ToValue(JsonElement a_element)
+		{
+			switch (a_element.ValueKind) {
+			case JsonValueKind.Object:
+				var result = new Dictionary<string, object>();
+				foreach (var property in a_element.EnumerateObject()) {
+					result[property.Name] = ToValue(property.Value);
+				}
+				return result;
+			case JsonValueKind.Array:
+				return a_element.EnumerateArray().Select(ToValue).ToArray();
+			case JsonValueKind.String:
+				return a_element.GetString();
+			case JsonValueKind.Number:
+				return a_element.TryGetInt32(out var number) ? number : (object)a_element.GetDouble();
+			case JsonValueKind.True:
+				return true;
+			case JsonValueKind.False:
+				return false;
+			default:
+				return null;
 			}
 		}
 
