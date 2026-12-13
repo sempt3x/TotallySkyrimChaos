@@ -1,0 +1,298 @@
+#include "Game.h"
+
+namespace Chaos::Game
+{
+	namespace
+	{
+		std::vector<RE::TESBoundObject*> g_dragons;
+		std::vector<RE::TESBoundObject*> g_monsters;
+		std::vector<RE::TESBoundObject*> g_humanoids;
+		std::vector<RE::TESBoundObject*> g_food;
+	}
+
+	RE::PlayerCharacter* Player()
+	{
+		return RE::PlayerCharacter::GetSingleton();
+	}
+
+	bool IsPlayerInExterior()
+	{
+		const auto player = Player();
+		const auto cell = player ? player->GetParentCell() : nullptr;
+		return cell && cell->IsExteriorCell();
+	}
+
+	bool AreGameplayControlsEnabled()
+	{
+		const auto controls = RE::ControlMap::GetSingleton();
+		return controls && controls->IsMovementControlsEnabled() && controls->IsFightingControlsEnabled();
+	}
+
+	void RunConsoleCommand(const std::string& a_command, RE::TESObjectREFR* a_target)
+	{
+		const auto factory = RE::IFormFactory::GetConcreteFormFactoryByType<RE::Script>();
+		const auto script = factory ? factory->Create() : nullptr;
+		if (!script) {
+			logger::error("Could not create script form for console command '{}'", a_command);
+			return;
+		}
+		script->SetCommand(a_command);
+		script->CompileAndRun(a_target);
+		delete script;
+	}
+
+	std::mt19937& Rng()
+	{
+		static std::mt19937 rng{ std::random_device{}() };
+		return rng;
+	}
+
+	float RandomFloat(float a_min, float a_max)
+	{
+		return std::uniform_real_distribution<float>(a_min, a_max)(Rng());
+	}
+
+	int RandomInt(int a_min, int a_max)
+	{
+		return std::uniform_int_distribution<int>(a_min, a_max)(Rng());
+	}
+
+	RE::NiPoint3 PointNearPlayer(float a_minDist, float a_maxDist, float a_zOffset, float a_spreadDeg)
+	{
+		const auto player = Player();
+		if (!player) {
+			return {};
+		}
+		const auto  pos = player->GetPosition();
+		const float spread = a_spreadDeg * std::numbers::pi_v<float> / 180.0f;
+		const float heading = player->GetAngleZ() + RandomFloat(-spread, spread);
+		const float dist = RandomFloat(a_minDist, a_maxDist);
+		return { pos.x + std::sin(heading) * dist, pos.y + std::cos(heading) * dist, pos.z + a_zOffset };
+	}
+
+	std::vector<RE::Actor*> GetNearbyActors(float a_radius, bool a_includeDead)
+	{
+		std::vector<RE::Actor*> result;
+		const auto              player = Player();
+		const auto              processLists = RE::ProcessLists::GetSingleton();
+		if (!player || !processLists) {
+			return result;
+		}
+		const auto origin = player->GetPosition();
+		processLists->ForEachHighActor([&](RE::Actor* a_actor) {
+			if (a_actor && a_actor != player && a_actor->Is3DLoaded() && !a_actor->IsDisabled() &&
+				(a_includeDead || !a_actor->IsDead()) &&
+				a_actor->GetPosition().GetDistance(origin) <= a_radius) {
+				result.push_back(a_actor);
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		return result;
+	}
+
+	RE::TESObjectREFR* Spawn(RE::TESBoundObject* a_base, const RE::NiPoint3& a_pos)
+	{
+		const auto player = Player();
+		if (!player || !a_base) {
+			return nullptr;
+		}
+		const auto ref = player->PlaceObjectAtMe(a_base, false);
+		if (!ref) {
+			return nullptr;
+		}
+		if (const auto actor = ref->As<RE::Actor>()) {
+			actor->SetPosition(a_pos, true);
+		} else {
+			ref->SetPosition(a_pos);
+			if (ref->Is3DLoaded()) {
+				ref->Update3DPosition(true);
+			}
+		}
+		return ref.get();
+	}
+
+	RE::Actor* SpawnActor(RE::TESNPC* a_npc, const RE::NiPoint3& a_pos)
+	{
+		const auto ref = Spawn(a_npc, a_pos);
+		return ref ? ref->As<RE::Actor>() : nullptr;
+	}
+
+	void RefreshMovementSpeed(RE::Actor* a_actor)
+	{
+		if (!a_actor) {
+			return;
+		}
+		const auto avOwner = a_actor->AsActorValueOwner();
+		avOwner->ModActorValue(RE::ACTOR_VALUE_MODIFIERS::kTemporary, RE::ActorValue::kCarryWeight, 0.1f);
+		avOwner->ModActorValue(RE::ACTOR_VALUE_MODIFIERS::kTemporary, RE::ActorValue::kCarryWeight, -0.1f);
+	}
+
+	namespace
+	{
+		struct DeferredTask
+		{
+			float                 remaining;
+			std::function<void()> task;
+		};
+		std::vector<DeferredTask> g_deferred;
+	}
+
+	void RunLater(float a_delay, std::function<void()> a_task)
+	{
+		g_deferred.push_back({ a_delay, std::move(a_task) });
+	}
+
+	void ProcessDeferred(float a_delta)
+	{
+		if (g_deferred.empty()) {
+			return;
+		}
+		std::vector<std::function<void()>> due;
+		for (auto it = g_deferred.begin(); it != g_deferred.end();) {
+			it->remaining -= a_delta;
+			if (it->remaining <= 0.0f) {
+				due.push_back(std::move(it->task));
+				it = g_deferred.erase(it);
+			} else {
+				++it;
+			}
+		}
+		for (auto& task : due) {
+			try {
+				task();
+			} catch (const std::exception& e) {
+				logger::error("Deferred task failed: {}", e.what());
+			}
+		}
+	}
+
+	void ClearDeferred()
+	{
+		g_deferred.clear();
+	}
+
+	namespace
+	{
+		struct PendingRemoval
+		{
+			RE::ObjectRefHandle handle;
+			float               waited;
+		};
+		std::vector<PendingRemoval> g_removals;
+		bool                        g_worldUnloading{ false };
+
+		constexpr float kDeleteDelay = 3.0f;    // at least this long between Disable() and SetDelete()
+		constexpr float kDeleteGiveUp = 30.0f;  // 3D still there after this long: it stays disabled, not deleted
+	}
+
+	bool RemovePlaced(RE::TESObjectREFR* a_ref)
+	{
+		// While a save is being loaded the old world is thrown away anyway: do not touch it.
+		if (!a_ref || !a_ref->IsDynamicForm() || a_ref->IsDeleted() || g_worldUnloading) {
+			return false;
+		}
+		if (!a_ref->IsDisabled()) {
+			a_ref->Disable();
+		}
+		g_removals.push_back({ a_ref->GetHandle(), 0.0f });
+		return true;
+	}
+
+	void ProcessRemovals(float a_delta)
+	{
+		for (auto it = g_removals.begin(); it != g_removals.end();) {
+			it->waited += a_delta;
+			const auto ref = it->handle.get();
+			if (!ref || ref->IsDeleted()) {
+				it = g_removals.erase(it);
+			} else if (it->waited >= kDeleteDelay && !ref->Is3DLoaded()) {
+				logger::info("Deleting placed reference {:08X} ({:.1f}s after it was disabled)", ref->GetFormID(), it->waited);
+				ref->SetDelete(true);
+				it = g_removals.erase(it);
+			} else if (it->waited >= kDeleteGiveUp) {
+				logger::warn("Placed reference {:08X} still has 3D {:.0f}s after it was disabled: it stays disabled", ref->GetFormID(), it->waited);
+				it = g_removals.erase(it);
+			} else {
+				++it;
+			}
+		}
+	}
+
+	void SetWorldUnloading(bool a_unloading)
+	{
+		g_worldUnloading = a_unloading;
+		g_removals.clear();  // references of the old world are gone after the load
+	}
+
+	void AttackPlayerWhenReady(RE::Actor* a_actor)
+	{
+		if (!a_actor) {
+			return;
+		}
+		// 1 = aggressive: attacks enemies. StartCombat makes the player its enemy without
+		// turning it against every bystander (keeps quest NPCs alive).
+		a_actor->AsActorValueOwner()->SetActorValue(RE::ActorValue::kAggression, 1.0f);
+		auto handle = a_actor->GetHandle();
+		RunLater(0.75f, [handle]() {
+			const auto actor = handle.get();
+			const auto player = Player();
+			if (actor && player && actor->Is3DLoaded() && !actor->IsDead()) {
+				actor->StartCombat(player);
+			}
+		});
+	}
+
+	void BuildPools()
+	{
+		g_dragons.clear();
+		g_monsters.clear();
+		g_humanoids.clear();
+		g_food.clear();
+
+		const auto dataHandler = RE::TESDataHandler::GetSingleton();
+		if (!dataHandler) {
+			return;
+		}
+
+		for (const auto npc : dataHandler->GetFormArray<RE::TESNPC>()) {
+			if (!npc || npc->IsDeleted() || npc->IsPlayer() || npc->IsUnique() || npc->IsSummonable()) {
+				continue;
+			}
+			const auto race = npc->GetRace();
+			if (!race || race->data.flags.any(RE::RACE_DATA::Flag::kChild)) {
+				continue;
+			}
+			if (race->HasKeywordByEditorID("ActorTypeDragon")) {
+				g_dragons.push_back(npc);
+			} else if (race->HasKeywordByEditorID("ActorTypeNPC")) {
+				g_humanoids.push_back(npc);
+			} else if (race->HasAnyKeywordByEditorID({ "ActorTypeUndead"sv, "ActorTypeDaedra"sv, "ActorTypeDwarven"sv, "ActorTypeCreature"sv, "ActorTypeAnimal"sv })) {
+				g_monsters.push_back(npc);
+			}
+		}
+
+		for (const auto item : dataHandler->GetFormArray<RE::AlchemyItem>()) {
+			if (item && !item->IsDeleted() && item->IsFood() && item->HasWorldModel()) {
+				g_food.push_back(item);
+			}
+		}
+
+		logger::info("Spawn pools: {} dragons, {} monsters, {} humanoids, {} food items",
+			g_dragons.size(), g_monsters.size(), g_humanoids.size(), g_food.size());
+	}
+
+	const std::vector<RE::TESBoundObject*>& GetPool(Pool a_pool)
+	{
+		switch (a_pool) {
+		case Pool::kDragons:
+			return g_dragons;
+		case Pool::kMonsters:
+			return g_monsters;
+		case Pool::kHumanoids:
+			return g_humanoids;
+		case Pool::kFood:
+		default:
+			return g_food;
+		}
+	}
+}

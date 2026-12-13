@@ -1,0 +1,39 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Konfigurations-Tool der Totally Skyrim Chaos (TotallySkyrimChaos-Konfig.exe).
+    .NET Framework 4.8 ist in Windows 10 und 11 enthalten: eine einzelne .exe, nichts zu installieren.
+    Bauen: dotnet build -c Release (build.ps1 macht das automatisch und packt die .exe in die Zip).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TotallySkyrimChaos-Konfig</AssemblyName>
+    <RootNamespace>ChaosConfig</RootNamespace>
+    <Version>0.4.2</Version>
+    <Product>Totally Skyrim Chaos</Product>
+    <AssemblyTitle>Totally Skyrim Chaos - Konfiguration</AssemblyTitle>
+    <Description>Konfiguration der Totally Skyrim Chaos</Description>
+    <Copyright>GPL-3.0-or-later</Copyright>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <!-- JavaScriptSerializer (System.Web.Extensions); the XAML compiler also needs System.Web to resolve it -->
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Barlow (SIL Open Font License, Fonts\OFL.txt), built into the .exe -->
+    <Resource Include="Fonts\*.ttf" />
+  </ItemGroup>
+
+</Project>

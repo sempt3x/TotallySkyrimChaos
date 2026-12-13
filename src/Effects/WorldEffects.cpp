@@ -1,0 +1,316 @@
+#include "Effects/Effect.h"
+#include "Game.h"
+
+namespace Chaos
+{
+	namespace
+	{
+		RE::TESWeather* RandomWeather()
+		{
+			const auto dataHandler = RE::TESDataHandler::GetSingleton();
+			if (!dataHandler) {
+				return nullptr;
+			}
+			auto& weathers = dataHandler->GetFormArray<RE::TESWeather>();
+			if (weathers.empty()) {
+				return nullptr;
+			}
+			const auto sky = RE::Sky::GetSingleton();
+			for (int attempt = 0; attempt < 10; ++attempt) {
+				const auto weather = weathers[static_cast<std::uint32_t>(Game::RandomInt(0, static_cast<int>(weathers.size()) - 1))];
+				if (weather && (!sky || weather != sky->currentWeather)) {
+					return weather;
+				}
+			}
+			return nullptr;
+		}
+
+		void SetHudVisible(bool a_visible)
+		{
+			const auto ui = RE::UI::GetSingleton();
+			const auto hud = ui ? ui->GetMenu<RE::HUDMenu>() : nullptr;
+			if (hud && hud->uiMovie) {
+				hud->uiMovie->SetVisible(a_visible);
+			}
+		}
+
+		// Calls a_fn every a_interval seconds of effect time.
+		class Interval
+		{
+		public:
+			explicit Interval(float a_interval) :
+				_interval(a_interval)
+			{}
+
+			void Reset() { _elapsed = _interval; }  // fire on the first tick
+
+			template <class F>
+			void Tick(float a_delta, F&& a_fn)
+			{
+				_elapsed += a_delta;
+				if (_elapsed >= _interval) {
+					_elapsed = 0.0f;
+					a_fn();
+				}
+			}
+
+		private:
+			float _interval;
+			float _elapsed{ 0.0f };
+		};
+
+		// ------------------------------------------------------------------
+		// Instant
+		// ------------------------------------------------------------------
+
+		class FusRoDah final : public Effect
+		{
+		public:
+			FusRoDah() :
+				Effect({ "fus_ro_dah", "FUS RO DAH!", "FUS RO DAH!", Duration::kInstant, 0.0f, {}, 10 })
+			{}
+
+			bool CanStart() override { return !Game::GetNearbyActors(2500.0f).empty(); }
+
+			void Start() override
+			{
+				const auto player = Game::Player();
+				for (const auto actor : Game::GetNearbyActors(2500.0f)) {
+					Game::RunConsoleCommand(std::format("pushactoraway {:08X} 20", actor->GetFormID()), player);
+				}
+				RE::ShakeCamera(1.0f, player->GetPosition(), 0.8f);
+			}
+		};
+
+		class WeatherChange final : public Effect
+		{
+		public:
+			WeatherChange() :
+				Effect({ "weather_random", "Wetterumschwung", "Sudden Weather Change", Duration::kInstant, 0.0f, "weather", 8 })
+			{}
+
+			bool CanStart() override { return Game::IsPlayerInExterior() && RE::Sky::GetSingleton(); }
+
+			void Start() override
+			{
+				if (const auto weather = RandomWeather()) {
+					RE::Sky::GetSingleton()->ForceWeather(weather, false);
+				}
+			}
+		};
+
+		// ------------------------------------------------------------------
+		// Timed
+		// ------------------------------------------------------------------
+
+		class TimeScale final : public Effect
+		{
+		public:
+			TimeScale(const EffectInfo& a_info, float a_multiplier) :
+				Effect(a_info),
+				_multiplier(a_multiplier)
+			{}
+
+			// Leave it alone if something else already changed the time multiplier.
+			bool CanStart() override { return std::abs(RE::BSTimer::QGlobalTimeMultiplier() - 1.0f) < 0.01f; }
+
+			void Start() override { Set(_multiplier); }
+			void Stop() override { Set(1.0f); }
+
+			bool HasSaveData() const override { return true; }
+			void RestoreAfterLoad(const SaveData&) override { Set(1.0f); }
+
+		private:
+			static void Set(float a_value)
+			{
+				if (const auto timer = RE::BSTimer::GetSingleton()) {
+					timer->SetGlobalTimeMultiplier(a_value, true);
+				}
+			}
+
+			float _multiplier;
+		};
+
+		class NoHud final : public Effect
+		{
+		public:
+			NoHud() :
+				Effect({ "no_hud", "Wo ist das HUD?", "Where's the HUD?", Duration::kNormal, 0.0f, "hud", 6 })
+			{}
+
+			void Start() override
+			{
+				_interval.Reset();
+				SetHudVisible(false);
+			}
+
+			void Tick(float a_delta) override
+			{
+				_interval.Tick(a_delta, [] { SetHudVisible(false); });
+			}
+
+			void Stop() override { SetHudVisible(true); }
+
+		private:
+			Interval _interval{ 0.5f };
+		};
+
+		class Pacifism final : public Effect
+		{
+		public:
+			Pacifism() :
+				Effect({ "pacifist", "Friede, Freude, Süßrolle", "Peace, Love and Sweetrolls", Duration::kNormal, 0.0f, "combat", 6 })
+			{}
+
+			void Start() override
+			{
+				_interval.Reset();
+				Calm();
+			}
+
+			void Tick(float a_delta) override { _interval.Tick(a_delta, [] { Calm(); }); }
+
+		private:
+			static void Calm()
+			{
+				const auto player = Game::Player();
+				for (const auto actor : Game::GetNearbyActors(8000.0f)) {
+					if (actor->IsInCombat()) {
+						actor->StopCombat();
+					}
+				}
+				if (player && player->IsInCombat()) {
+					player->StopCombat();
+				}
+			}
+
+			Interval _interval{ 0.3f };
+		};
+
+		class WeatherDisco final : public Effect
+		{
+		public:
+			WeatherDisco() :
+				Effect({ "weather_disco", "Wetter-Disco", "Weather Disco", Duration::kShort, 0.0f, "weather", 6 })
+			{}
+
+			bool CanStart() override { return Game::IsPlayerInExterior() && RE::Sky::GetSingleton(); }
+
+			void Start() override { _interval.Reset(); }
+
+			void Tick(float a_delta) override
+			{
+				_interval.Tick(a_delta, [] {
+					if (const auto weather = RandomWeather()) {
+						RE::Sky::GetSingleton()->ForceWeather(weather, true);
+					}
+				});
+			}
+
+			void Stop() override { Release(); }
+
+			bool HasSaveData() const override { return true; }
+			void RestoreAfterLoad(const SaveData&) override { Release(); }
+
+		private:
+			static void Release()
+			{
+				if (const auto sky = RE::Sky::GetSingleton()) {
+					sky->ReleaseWeatherOverride();
+				}
+			}
+
+			Interval _interval{ 3.0f };
+		};
+
+		class Earthquake final : public Effect
+		{
+		public:
+			Earthquake() :
+				Effect({ "earthquake", "Erdbeben", "Earthquake", Duration::kShort, 0.0f, "camera_shake", 8 })
+			{}
+
+			void Start() override { _interval.Reset(); }
+
+			void Tick(float a_delta) override
+			{
+				_interval.Tick(a_delta, [] {
+					if (const auto player = Game::Player()) {
+						RE::ShakeCamera(1.2f, player->GetPosition(), 1.1f);
+					}
+				});
+			}
+
+		private:
+			Interval _interval{ 1.0f };
+		};
+
+		class GiantsAndDwarves final : public Effect
+		{
+		public:
+			GiantsAndDwarves() :
+				Effect({ "random_npc_scale", "Riesen und Zwerge", "Giants and Dwarves", Duration::kNormal, 0.0f, {}, 8 })
+			{}
+
+			bool CanStart() override { return !Game::GetNearbyActors(3000.0f).empty(); }
+
+			void Start() override
+			{
+				static constexpr std::array kScales{ 0.25f, 0.5f, 1.8f, 2.5f, 3.0f };
+				_changed.clear();
+				for (const auto actor : Game::GetNearbyActors(3000.0f)) {
+					const float original = actor->GetReferenceRuntimeData().refScale / 100.0f;
+					_changed.push_back({ actor->GetHandle(), original });
+					actor->SetScale(kScales[static_cast<std::size_t>(Game::RandomInt(0, static_cast<int>(kScales.size()) - 1))]);
+				}
+			}
+
+			void Stop() override
+			{
+				for (const auto& [handle, original] : _changed) {
+					if (const auto actor = handle.get()) {
+						actor->SetScale(original);
+					}
+				}
+				_changed.clear();
+			}
+
+			bool HasSaveData() const override { return true; }
+
+			void WriteSaveData(SaveData& a_out) const override
+			{
+				for (const auto& [handle, original] : _changed) {
+					if (const auto actor = handle.get()) {
+						a_out.push_back(actor->GetFormID());
+						a_out.push_back(PackFloat(original));
+					}
+				}
+			}
+
+			void RestoreAfterLoad(const SaveData& a_data) override
+			{
+				for (std::size_t i = 0; i + 1 < a_data.size(); i += 2) {
+					if (const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_data[i])) {
+						ref->SetScale(UnpackFloat(a_data[i + 1]));
+					}
+				}
+			}
+
+		private:
+			std::vector<std::pair<RE::ActorHandle, float>> _changed;
+		};
+	}
+
+	void AddWorldEffects(EffectList& a_list)
+	{
+		a_list.push_back(std::make_unique<FusRoDah>());
+		a_list.push_back(std::make_unique<WeatherChange>());
+		a_list.push_back(std::make_unique<TimeScale>(EffectInfo{ "slow_motion", "Zeitlupe", "Slow Motion", Duration::kNormal, 0.0f, "time", 10 }, 0.35f));
+		a_list.push_back(std::make_unique<TimeScale>(EffectInfo{ "fast_forward", "Doppelte Geschwindigkeit", "Double Speed", Duration::kShort, 0.0f, "time", 8 }, 1.8f));
+		a_list.push_back(std::make_unique<NoHud>());
+		a_list.push_back(std::make_unique<Pacifism>());
+		a_list.push_back(std::make_unique<WeatherDisco>());
+		a_list.push_back(std::make_unique<Earthquake>());
+		a_list.push_back(std::make_unique<GiantsAndDwarves>());
+	}
+}

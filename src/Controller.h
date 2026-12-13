@@ -1,0 +1,98 @@
+#pragma once
+
+#include "Effects/Effect.h"
+#include "HUDTypes.h"
+
+namespace Chaos
+{
+	class Controller
+	{
+	public:
+		static Controller* GetSingleton();
+
+		// --- main thread -------------------------------------------------
+		void OnDataLoaded();
+		void OnPreLoadGame();
+		void OnGameStarted();  // after a savegame was loaded or a new game started
+		void RegisterSerialization();
+
+		// --- render thread -----------------------------------------------
+		void        RequestUpdate();  // queues one main-thread update per frame
+		HUDSnapshot GetSnapshot();
+		void        SetGameWindow(void* a_hwnd) { _window.store(a_hwnd); }
+
+	private:
+		struct ActiveEffect
+		{
+			Effect*       effect;
+			std::uint64_t serial;
+			float         total;
+			float         remaining;
+		};
+
+		// One Twitch vote: the options chat can choose from until the timer runs out.
+		struct VoteRound
+		{
+			std::uint64_t        id{ 0 };
+			std::vector<Effect*> options;  // nullptr = "random effect" option
+			int                  firstNumber{ 1 };
+			bool                 open{ false };
+		};
+
+		Controller() = default;
+
+		void Update();
+		void HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest);
+		void TickActive(float a_delta);
+		void TriggerNext();  // timer ran out or "next effect" hotkey: vote winner or random effect
+		void TriggerRandom();
+		void TriggerTest();
+		bool StartEffect(Effect* a_effect);
+		void StopEffect(ActiveEffect& a_active);
+		void StopAll();
+		void RunPendingRestore();
+		void Publish(bool a_visible, bool a_gamePaused);
+
+		void OpenVoteRound();
+		void FinishVoteRound();
+		void CloseVoteRound();
+
+		[[nodiscard]] Effect* PickEffect(std::span<Effect* const> a_exclude = {});
+		[[nodiscard]] bool    IsStartable(Effect* a_effect);
+		[[nodiscard]] bool    AllowedInScene(const Effect* a_effect) const;
+		[[nodiscard]] bool    IsActive(const Effect* a_effect) const;
+		[[nodiscard]] bool    IsGroupActive(std::string_view a_group) const;
+		[[nodiscard]] float   DurationOf(const Effect* a_effect) const;
+		[[nodiscard]] Effect* FindEffect(std::string_view a_id) const;
+
+		static void OnSave(SKSE::SerializationInterface* a_intfc);
+		static void OnLoad(SKSE::SerializationInterface* a_intfc);
+		static void OnRevert(SKSE::SerializationInterface* a_intfc);
+
+		// main-thread state
+		EffectList                                          _effects;
+		std::vector<ActiveEffect>                           _active;  // newest first
+		std::vector<std::pair<std::string, SaveData>>       _pendingRestore;  // from the co-save, undone after the loading screen
+		float                                               _restoreWait{ 0.0f };
+		std::optional<std::chrono::steady_clock::time_point> _lastUpdate;
+		float                                               _timer{ 0.0f };
+		bool                                                _enabled{ true };
+		bool                                                _gameLoaded{ false };
+		bool                                                _lastInWorld{ false };
+		bool                                                _lastSceneLock{ false };
+		bool                                                _inScene{ false };  // the game has taken the player's controls
+		std::uint64_t                                       _nextSerial{ 1 };
+		std::uint64_t                                       _triggerCount{ 0 };
+		Effect*                                             _lastEffect{ nullptr };
+		std::size_t                                         _testIndex{ 0 };
+		std::array<bool, 4>                                 _hotkeyDown{};
+		VoteRound                                           _vote;
+		std::uint64_t                                       _voteRounds{ 0 };
+
+		// shared state
+		std::atomic_bool  _updateQueued{ false };
+		std::atomic<void*> _window{ nullptr };
+		std::mutex        _snapshotLock;
+		HUDSnapshot       _snapshot;
+	};
+}

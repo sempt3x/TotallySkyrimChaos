@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "totally-skyrim-chaos",
+  "version-semver": "0.4.2",
+  "description": "GTA-V-style chaos mod for Skyrim Anniversary Edition (SKSE plugin)",
+  "license": "GPL-3.0-or-later",
+  "supports": "windows & x64",
+  "dependencies": [
+    "commonlib-shared",
+    {
+      "name": "spdlog",
+      "default-features": false,
+      "features": [
+        "wchar"
+      ]
+    },
+    "directxmath",
+    "directxtk",
+    "rapidcsv",
+    {
+      "name": "imgui",
+      "features": [
+        "dx11-binding"
+      ]
+    },
+    "minhook",
+    "nlohmann-json"
+  ]
+}

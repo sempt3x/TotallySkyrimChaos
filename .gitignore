@@ -1,0 +1,10 @@
+build/
+dist/
+.vs/
+.idea/
+cmake-build-*/
+CMakeUserPresets.json
+vcpkg_installed/
+*.user
+tools/ConfigTool/bin/
+tools/ConfigTool/obj/

@@ -1,0 +1,252 @@
+#include "Effects/Effect.h"
+#include "Game.h"
+
+namespace Chaos
+{
+	namespace
+	{
+		// Skyrim.esm form IDs (checked against UESP). Every lookup is type-checked at runtime;
+		// if an ID does not match, the effect falls back to a dynamic search or disables itself.
+		constexpr RE::FormID kChickenNPC = 0x000A91A0;
+		constexpr RE::FormID kGoatCheeseWheel = 0x00064B33;
+		constexpr RE::FormID kEidarCheeseWheel = 0x00064B34;
+		constexpr RE::FormID kLydiaNPC = 0x000A2C8E;
+
+		float SpawnRadius(float a_exterior, float a_interior)
+		{
+			return Game::IsPlayerInExterior() ? a_exterior : a_interior;
+		}
+
+		RE::TESNPC* FindChicken()
+		{
+			static RE::TESNPC* cached = []() -> RE::TESNPC* {
+				const auto isChicken = [](RE::TESNPC* a_npc) {
+					const auto race = a_npc ? a_npc->GetRace() : nullptr;
+					const auto edid = race ? race->GetFormEditorID() : nullptr;
+					return edid && std::string_view(edid) == "ChickenRace"sv;
+				};
+				if (const auto npc = RE::TESForm::LookupByID<RE::TESNPC>(kChickenNPC); isChicken(npc)) {
+					return npc;
+				}
+				for (const auto base : Game::GetPool(Game::Pool::kMonsters)) {
+					if (const auto npc = base->As<RE::TESNPC>(); isChicken(npc)) {
+						return npc;
+					}
+				}
+				return nullptr;
+			}();
+			return cached;
+		}
+
+		// ------------------------------------------------------------------
+
+		class SpawnDragon final : public Effect
+		{
+		public:
+			SpawnDragon() :
+				Effect({ "spawn_dragon", "Ein Drache! Schon wieder?!", "A Dragon! Again?!", Duration::kInstant, 0.0f, {}, 6 })
+			{}
+
+			bool CanStart() override
+			{
+				return Game::IsPlayerInExterior() && !Game::GetPool(Game::Pool::kDragons).empty();
+			}
+
+			void Start() override
+			{
+				const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kDragons));
+				const auto ref = Game::Spawn(base, Game::PointNearPlayer(1500.0f, 2500.0f, 900.0f, 60.0f));
+				Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+			}
+		};
+
+		class SpawnMonsters final : public Effect
+		{
+		public:
+			SpawnMonsters() :
+				Effect({ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, {}, 10 })
+			{}
+
+			bool CanStart() override { return !Game::GetPool(Game::Pool::kMonsters).empty(); }
+
+			void Start() override
+			{
+				const int   count = Game::RandomInt(3, 5);
+				const float radius = SpawnRadius(900.0f, 300.0f);
+				for (int i = 0; i < count; ++i) {
+					const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kMonsters));
+					const auto ref = Game::Spawn(base, Game::PointNearPlayer(radius * 0.5f, radius, 50.0f));
+					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+				}
+			}
+		};
+
+		class AngryMob final : public Effect
+		{
+		public:
+			AngryMob() :
+				Effect({ "angry_mob", "Wütender Mob", "Angry Mob", Duration::kInstant, 0.0f, {}, 8 })
+			{}
+
+			bool CanStart() override { return !Game::GetPool(Game::Pool::kHumanoids).empty(); }
+
+			void Start() override
+			{
+				const float radius = SpawnRadius(800.0f, 300.0f);
+				for (int i = 0; i < 5; ++i) {
+					const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kHumanoids));
+					const auto ref = Game::Spawn(base, Game::PointNearPlayer(radius * 0.5f, radius, 30.0f));
+					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+				}
+			}
+		};
+
+		class ChickenArmy final : public Effect
+		{
+		public:
+			ChickenArmy() :
+				Effect({ "chicken_army", "Hühner-Armee", "Chicken Army", Duration::kInstant, 0.0f, {}, 10 })
+			{}
+
+			bool CanStart() override { return FindChicken() != nullptr; }
+
+			void Start() override
+			{
+				const auto  chicken = FindChicken();
+				const float radius = SpawnRadius(600.0f, 250.0f);
+				for (int i = 0; i < 15; ++i) {
+					Game::Spawn(chicken, Game::PointNearPlayer(100.0f, radius, 20.0f));
+				}
+			}
+		};
+
+		class CheeseRain final : public Effect
+		{
+		public:
+			CheeseRain() :
+				Effect({ "cheese_rain", "Käseregen", "It's Raining Cheese", Duration::kInstant, 0.0f, {}, 10 })
+			{}
+
+			bool CanStart() override { return !Items().empty(); }
+
+			void Start() override
+			{
+				const auto& items = Items();
+				const bool  outside = Game::IsPlayerInExterior();
+				for (int i = 0; i < 25; ++i) {
+					const float height = outside ? Game::RandomFloat(400.0f, 1100.0f) : Game::RandomFloat(120.0f, 220.0f);
+					Game::Spawn(Game::RandomElement(items), Game::PointNearPlayer(0.0f, outside ? 400.0f : 200.0f, height));
+				}
+			}
+
+		private:
+			static const std::vector<RE::TESBoundObject*>& Items()
+			{
+				static std::vector<RE::TESBoundObject*> items = []() {
+					std::vector<RE::TESBoundObject*> result;
+					for (const auto id : { kGoatCheeseWheel, kEidarCheeseWheel }) {
+						const auto item = RE::TESForm::LookupByID<RE::AlchemyItem>(id);
+						if (item && item->IsFood()) {
+							result.push_back(item);
+						}
+					}
+					if (result.empty()) {
+						logger::warn("cheese_rain: cheese wheels not found, using random food instead");
+						result = Game::GetPool(Game::Pool::kFood);
+					}
+					return result;
+				}();
+				return items;
+			}
+		};
+
+		class LydiaInvasion final : public Effect
+		{
+		public:
+			LydiaInvasion() :
+				Effect({ "lydia_invasion", "Lydia-Invasion", "Lydia Invasion", Duration::kShort, 0.0f, {}, 8 })
+			{}
+
+			bool CanStart() override { return Lydia() != nullptr; }
+
+			void Start() override
+			{
+				_clones.clear();
+				const float radius = SpawnRadius(500.0f, 250.0f);
+				for (int i = 0; i < 6; ++i) {
+					if (const auto ref = Game::Spawn(Lydia(), Game::PointNearPlayer(150.0f, radius, 20.0f))) {
+						_clones.push_back(ref->GetHandle());
+					}
+				}
+			}
+
+			void Stop() override
+			{
+				int removed = 0;
+				for (const auto& handle : _clones) {
+					if (const auto ref = handle.get(); ref && Remove(ref.get())) {
+						++removed;
+					}
+				}
+				logger::info("lydia_invasion: removed {} of {} clones", removed, _clones.size());
+				_clones.clear();
+			}
+
+			bool HasSaveData() const override { return true; }
+
+			void WriteSaveData(SaveData& a_out) const override
+			{
+				for (const auto& handle : _clones) {
+					if (const auto ref = handle.get()) {
+						a_out.push_back(ref->GetFormID());
+					}
+				}
+			}
+
+			void RestoreAfterLoad(const SaveData& a_data) override
+			{
+				int removed = 0;
+				for (const auto formID : a_data) {
+					if (Remove(RE::TESForm::LookupByID<RE::TESObjectREFR>(formID))) {
+						++removed;
+					}
+				}
+				logger::info("lydia_invasion: removed {} of {} clones from the save", removed, a_data.size());
+			}
+
+		private:
+			static RE::TESNPC* Lydia()
+			{
+				const auto npc = RE::TESForm::LookupByID<RE::TESNPC>(kLydiaNPC);
+				const auto name = npc ? npc->GetName() : nullptr;
+				return name && std::string_view(name) == "Lydia"sv ? npc : nullptr;
+			}
+
+			static bool Remove(RE::TESObjectREFR* a_ref)
+			{
+				// Only ever delete our own placed copies of Lydia. After a load an ID from the co-save
+				// may belong to something else (IDs of placed objects are reused), so check the base too.
+				if (!a_ref || !a_ref->IsDynamicForm() || a_ref->IsDeleted()) {
+					return false;
+				}
+				const auto lydia = Lydia();
+				if (!lydia || a_ref->GetBaseObject() != lydia) {
+					return false;
+				}
+				return Game::RemovePlaced(a_ref);  // hidden now, deleted a few seconds later
+			}
+
+			std::vector<RE::ObjectRefHandle> _clones;
+		};
+	}
+
+	void AddSpawnEffects(EffectList& a_list)
+	{
+		a_list.push_back(std::make_unique<SpawnDragon>());
+		a_list.push_back(std::make_unique<SpawnMonsters>());
+		a_list.push_back(std::make_unique<AngryMob>());
+		a_list.push_back(std::make_unique<ChickenArmy>());
+		a_list.push_back(std::make_unique<CheeseRain>());
+		a_list.push_back(std::make_unique<LydiaInvasion>());
+	}
+}
