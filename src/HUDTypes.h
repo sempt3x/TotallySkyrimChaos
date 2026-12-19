@@ -1,12 +1,13 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace Chaos
 {
-	// What the HUD needs for one frame (copied from the main thread to the render thread).
+	// One frame shared with the render thread and the local OBS publisher.
 	struct HUDEntry
 	{
 		std::uint64_t serial{ 0 };
@@ -55,11 +56,16 @@ namespace Chaos
 	struct HUDSnapshot
 	{
 		bool                  visible{ false };       // a savegame is running (no main menu / loading screen)
+		bool                  streamerMode{ false };
+		std::chrono::system_clock::time_point published{};
 		bool                  chaosEnabled{ true };   // the pause hotkey toggles this
 		bool                  gamePaused{ false };    // a menu pauses the game
 		float                 progress{ 0.0f };       // 0..1 until the next effect
 		std::uint64_t         triggerCount{ 0 };      // increments on every new effect (HUD flash)
 		std::vector<HUDEntry> entries;                // newest first
 		HUDVote               vote;
+
+		[[nodiscard]] bool InGame() const { return visible && !streamerMode; }
+		[[nodiscard]] bool InStream() const { return visible && streamerMode; }
 	};
 }

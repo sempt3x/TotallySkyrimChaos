@@ -18,6 +18,7 @@ namespace Chaos
 	{
 	public:
 		void LoadFonts();  // needs a current ImGui context
+		void Hide();
 		void Draw(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_height, float a_delta);
 
 	private:

@@ -268,6 +268,13 @@
                                                 ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
                                     </StackPanel>
                                 </c:SettingRow>
+                                <c:SettingRow Title="{c:Tr Keys.StreamerMode}" Description="{c:Tr Keys.StreamerModeDesc}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource KeyButton}" Tag="StreamerMode" Click="OnHotkeyClick" Content="{Binding Config.HotkeyStreamerModeText}" />
+                                        <Button Style="{StaticResource IconButton}" Margin="8,0,0,0" Tag="StreamerMode" Click="OnHotkeyClear"
+                                                ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
+                                    </StackPanel>
+                                </c:SettingRow>
                             </StackPanel>
                         </HeaderedContentControl>
                         <TextBlock Style="{StaticResource WarnText}" Margin="2,-14,0,0" Text="{Binding Config.HotkeyWarnings}" />
@@ -302,8 +309,12 @@
                                 <c:SettingRow Title="{c:Tr Vote.Random}" Description="{c:Tr Vote.RandomDesc}">
                                     <CheckBox IsChecked="{Binding Config.RandomEffectOption}" IsEnabled="{Binding Config.TwitchEnabled}" />
                                 </c:SettingRow>
-                                <c:SettingRow Title="{c:Tr Vote.Alternate}" Description="{c:Tr Vote.AlternateDesc}">
-                                    <CheckBox IsChecked="{Binding Config.AlternateVoteNumbers}" IsEnabled="{Binding Config.TwitchEnabled}" />
+                                <c:SettingRow Title="{c:Tr Vote.Numbers}" Description="{c:Tr Vote.NumbersDesc}">
+                                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding Config.TwitchEnabled}">
+                                        <RadioButton GroupName="numbers" Content="{c:Tr Vote.Fixed}" IsChecked="{Binding Config.FixedVoteNumbers}" />
+                                        <RadioButton GroupName="numbers" Content="{c:Tr Vote.Alternate}" IsChecked="{Binding Config.AlternateVoteNumbers}" />
+                                        <RadioButton GroupName="numbers" Content="{c:Tr Vote.Shuffle}" IsChecked="{Binding Config.RandomVoteNumbers}" Margin="0" />
+                                    </StackPanel>
                                 </c:SettingRow>
                             </StackPanel>
                         </HeaderedContentControl>
@@ -416,6 +427,16 @@
 
                         <HeaderedContentControl Style="{StaticResource Section}" Header="{c:Tr Display.Section}">
                             <StackPanel>
+                                <c:SettingRow Title="{c:Tr Display.StreamerMode}" Description="{c:Tr Display.StreamerModeDesc}">
+                                    <StackPanel>
+                                        <RadioButton GroupName="visibility" Content="{c:Tr Display.GameAndStream}" IsChecked="{Binding Config.InGameMode}" Margin="0,0,0,6" />
+                                        <RadioButton GroupName="visibility" Content="{c:Tr Display.StreamOnly}" IsChecked="{Binding Config.StreamerMode}" Margin="0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <TextBlock Text="{c:Tr Display.Switch}" Style="{StaticResource Hint}" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding Config.HotkeyStreamerModeText}" Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </c:SettingRow>
                                 <c:SettingRow Title="{c:Tr Display.Scale}" Description="{c:Tr Display.ScaleDesc}">
                                     <StackPanel Orientation="Horizontal">
                                         <Slider Width="220" Minimum="0.25" Maximum="4" Value="{Binding Config.Scale}" SmallChange="0.05" LargeChange="0.25" TickFrequency="0.05" IsSnapToTickEnabled="True" />

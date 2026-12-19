@@ -164,11 +164,12 @@ namespace Chaos
 					logger::warn("INI: '{}' is no longer used, hotkeys are now set in [Hotkeys]", key);
 				}
 			} else if (section == "hotkeys") {
-				Hotkey* target = key == "stoggle"      ? &hotkeyToggle :
-				                 key == "snexteffect"  ? &hotkeyNext :
-				                 key == "stestmode"    ? &hotkeyTest :
-				                 key == "stwitchlogin" ? &hotkeyLogin :
-				                                         nullptr;
+				Hotkey* target = key == "stoggle"       ? &hotkeyToggle :
+				                 key == "snexteffect"   ? &hotkeyNext :
+				                 key == "stestmode"     ? &hotkeyTest :
+				                 key == "stwitchlogin"  ? &hotkeyLogin :
+				                 key == "sstreamermode" ? &hotkeyStreamerMode :
+				                                          nullptr;
 				if (target) {
 					if (const auto hotkey = Hotkey::Parse(value)) {
 						*target = *hotkey;
@@ -190,6 +191,8 @@ namespace Chaos
 					randomEffectOption = ParseBool(value).value_or(randomEffectOption);
 				} else if (key == "balternatevotenumbers") {
 					alternateVoteNumbers = ParseBool(value).value_or(alternateVoteNumbers);
+				} else if (key == "brandomvotenumbers") {
+					randomVoteNumbers = ParseBool(value).value_or(randomVoteNumbers);
 				} else if (key == "bchatmessages") {
 					chatMessages = ParseBool(value).value_or(chatMessages);
 				} else if (key == "bchatwinnermessage") {
@@ -207,7 +210,9 @@ namespace Chaos
 					}
 				}
 			} else if (section == "ui") {
-				if (key == "fscale") {
+				if (key == "bstreamermode") {
+					streamerMode = ParseBool(value).value_or(streamerMode);
+				} else if (key == "fscale") {
 					uiScale = std::clamp(ParseFloat(value).value_or(uiScale), 0.25f, 4.0f);
 				} else if (key == "sfontfile") {
 					fontFile = value;
@@ -234,13 +239,13 @@ namespace Chaos
 		logger::info("Config loaded: interval {}s, timed {}s, short {}s, {} effect overrides, scenes: {}",
 			effectInterval, timedDuration, shortDuration, effectWeights.size(),
 			chaosInScenes == 0 ? "pause" : chaosInScenes == 1 ? "safe effects only" : "all effects");
-		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}]",
-			hotkeyToggle.DisplayName(), hotkeyNext.DisplayName(), hotkeyTest.DisplayName(), hotkeyLogin.DisplayName());
+		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}], streamer mode [{}]",
+			hotkeyToggle.DisplayName(), hotkeyNext.DisplayName(), hotkeyTest.DisplayName(), hotkeyLogin.DisplayName(), hotkeyStreamerMode.DisplayName());
 		if (VotingEnabled()) {
 			logger::info("Twitch voting: channel #{}, {} voting{}{}", twitchChannel,
 				proportionalVoting ? "proportional" : "majority",
 				randomEffectOption ? ", random-effect option" : "",
-				alternateVoteNumbers ? ", alternating numbers" : "");
+				randomVoteNumbers ? ", random numbers" : alternateVoteNumbers ? ", alternating numbers" : ", fixed numbers");
 		} else {
 			logger::info("Twitch voting off ({})", twitchEnabled ? "no channel set" : "disabled");
 		}

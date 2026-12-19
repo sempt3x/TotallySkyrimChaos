@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+#include <string>
+#include <string_view>
+
 namespace Chaos
 {
 	// A key with optional modifiers, written in the INI as e.g. "Ende", "Bild ab", "F7", "Strg+K" or "0x23".

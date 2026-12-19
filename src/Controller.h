@@ -35,7 +35,6 @@ namespace Chaos
 		{
 			std::uint64_t        id{ 0 };
 			std::vector<Effect*> options;  // nullptr = "random effect" option
-			int                  firstNumber{ 1 };
 			bool                 open{ false };
 		};
 
@@ -52,6 +51,7 @@ namespace Chaos
 		void StopAll();
 		void RunPendingRestore();
 		void Publish(bool a_visible, bool a_gamePaused);
+		void RunStream();
 
 		void OpenVoteRound();
 		void FinishVoteRound();
@@ -85,14 +85,17 @@ namespace Chaos
 		std::uint64_t                                       _triggerCount{ 0 };
 		Effect*                                             _lastEffect{ nullptr };
 		std::size_t                                         _testIndex{ 0 };
-		std::array<bool, 4>                                 _hotkeyDown{};
+		std::array<bool, 5>                                 _hotkeyDown{};
+		bool                                                _streamerMode{ false };
+		bool                                                _streamStarted{ false };
 		VoteRound                                           _vote;
 		std::uint64_t                                       _voteRounds{ 0 };
 
 		// shared state
-		std::atomic_bool  _updateQueued{ false };
-		std::atomic<void*> _window{ nullptr };
-		std::mutex        _snapshotLock;
-		HUDSnapshot       _snapshot;
+		std::atomic_bool        _updateQueued{ false };
+		std::atomic<void*>      _window{ nullptr };
+		std::mutex              _snapshotLock;
+		std::condition_variable _streamChanged;
+		HUDSnapshot             _snapshot;
 	};
 }

@@ -4,6 +4,7 @@
 #include "CrashLog.h"
 #include "Game.h"
 #include "Lang.h"
+#include "StreamOverlay.h"
 #include "Twitch/TwitchAuth.h"
 #include "Twitch/TwitchChat.h"
 #include "Twitch/VoteBox.h"
@@ -50,8 +51,9 @@ namespace Chaos
 
 	Controller* Controller::GetSingleton()
 	{
-		static Controller singleton;
-		return &singleton;
+		// The OBS worker may still be waiting on _streamChanged during process teardown.
+		static auto* singleton = new Controller();
+		return singleton;
 	}
 
 	// ---------------------------------------------------------------------
@@ -74,6 +76,8 @@ namespace Chaos
 			logger::info("  effect {:<18} weight {:>3}  {}", effect->Info().id, effect->weight, effect->Name());
 		}
 		_enabled = config.startEnabled;
+		_streamerMode = config.streamerMode;
+		logger::info("HUD: {}", _streamerMode ? "OBS only" : "in game");
 		logger::info("{} effects registered, {} enabled", _effects.size(), enabled);
 
 		if (config.ChatMessagesEnabled()) {
@@ -98,6 +102,7 @@ namespace Chaos
 		Game::SetWorldUnloading(true);  // effects that stop now leave the actors of the old world alone
 		StopAll();
 		_gameLoaded = false;
+		Publish(false, true);
 	}
 
 	void Controller::OnGameStarted()
@@ -145,7 +150,55 @@ namespace Chaos
 	HUDSnapshot Controller::GetSnapshot()
 	{
 		std::lock_guard lock(_snapshotLock);
-		return _snapshot;
+		return _snapshot.InGame() ? _snapshot : HUDSnapshot{};
+	}
+
+	// File I/O stays off the game and render threads. Sleep until a mode change or the next OBS update.
+	void Controller::RunStream()
+	{
+		const auto config = Config::Get();  // keep a stable copy for the lifetime of the worker
+		const auto source = std::filesystem::path("Data/SKSE/Plugins/TotallySkyrimChaos/OBS.html");
+		std::filesystem::path directory;
+		bool live = false;
+		int failures = 0;
+		auto last = std::chrono::system_clock::time_point{};
+		for (;;) {
+			HUDSnapshot frame;
+			{
+				std::unique_lock lock(_snapshotLock);
+				const auto changed = [&] { return _snapshot.InStream() != live; };
+				if (live) {
+					_streamChanged.wait_for(lock, 200ms, changed);
+				} else {
+					_streamChanged.wait(lock, changed);
+				}
+				live = _snapshot.InStream();
+				if (live) {
+					if (last == _snapshot.published) {
+						continue;
+					}
+					frame = _snapshot;
+				}
+			}
+
+			// Resolve the actual file so OBS outside MO2 reads the same folder as Skyrim.
+			if (directory.empty()) {
+				std::error_code ec;
+				const auto path = std::filesystem::canonical(source, ec);
+				if (!ec) {
+					directory = path.parent_path();
+					const auto utf8 = path.u8string();
+					logger::info("OBS browser source: {}", reinterpret_cast<const char*>(utf8.c_str()));
+				}
+			}
+			// Publish one blank frame on disable or loading. Stale data also expires in the browser.
+			if (!directory.empty() && StreamOverlay::Write(directory, frame, config)) {
+				last = frame.published;
+				failures = 0;
+			} else if (++failures == 5) {
+				logger::error("OBS: check that OBS.html exists and its folder is writable (SKSE/Plugins/TotallySkyrimChaos)");
+			}
+		}
 	}
 
 	// ---------------------------------------------------------------------
@@ -259,6 +312,10 @@ namespace Chaos
 			} else {
 				logger::info("Twitch login hotkey ignored: needs sChannel, bChatMessages = 1 and sClientId");
 			}
+		}
+		if (pressed(config.hotkeyStreamerMode, 4)) {
+			_streamerMode = !_streamerMode;
+			logger::info("HUD: {}", _streamerMode ? "OBS only" : "in game");
 		}
 	}
 
@@ -428,8 +485,9 @@ namespace Chaos
 	{
 		const auto& config = Config::Get();
 
+		constexpr int kEffectChoices = 3;
 		std::vector<Effect*> options;
-		for (int i = 0; i < 3; ++i) {
+		for (int i = 0; i < kEffectChoices; ++i) {
 			if (const auto effect = PickEffect(options)) {
 				options.push_back(effect);
 			}
@@ -441,17 +499,17 @@ namespace Chaos
 			options.push_back(nullptr);
 		}
 
-		const auto count = static_cast<int>(options.size());
 		_vote.id = ++_voteRounds;
 		_vote.options = std::move(options);
-		_vote.firstNumber = config.alternateVoteNumbers && _vote.id % 2 == 0 ? count + 1 : 1;
+		const auto mode = config.randomVoteNumbers ? VoteNumberMode::kRandom :
+		                  config.alternateVoteNumbers ? VoteNumberMode::kAlternating : VoteNumberMode::kFixed;
+		const auto numbers = VoteBox::Get().Open(_vote.options.size(), kEffectChoices + config.randomEffectOption, mode, Game::Rng());
 		_vote.open = true;
-		VoteBox::Get().Open(_vote.options.size(), _vote.firstNumber);
 
 		std::string names;
 		for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 			const auto option = _vote.options[i];
-			names += std::format("{}{}={}", i ? ", " : "", _vote.firstNumber + static_cast<int>(i), option ? option->Info().id : "random"sv);
+			names += std::format("{}{}={}", i ? ", " : "", numbers[i], option ? option->Info().id : "random"sv);
 		}
 		logger::info("Vote #{}: {}", _vote.id, names);
 
@@ -459,7 +517,7 @@ namespace Chaos
 			std::string message{ Tr("Chaos-Abstimmung:", "Chaos vote:") };
 			for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 				const auto option = _vote.options[i];
-				message += std::format("{}{} = {}", i == 0 ? " " : " | ", _vote.firstNumber + static_cast<int>(i),
+				message += std::format("{}{} = {}", i == 0 ? " " : " | ", numbers[i],
 					option ? option->Name() : Tr("Zufälliger Effekt", "Random effect"));
 			}
 			message += Tr(" – schreibt die Zahl in den Chat!", " – type the number in chat!");
@@ -519,6 +577,7 @@ namespace Chaos
 		}
 
 		Effect* chosen = nullptr;
+		int winnerVotes = 0;
 		for (const auto index : order) {
 			auto effect = _vote.options[index];
 			if (!effect) {
@@ -526,6 +585,7 @@ namespace Chaos
 			}
 			if (effect && IsStartable(effect)) {
 				chosen = effect;
+				winnerVotes = votesFor(index);
 				break;
 			}
 		}
@@ -540,12 +600,6 @@ namespace Chaos
 		logger::info("Vote #{} ended: votes {} ({} voters) -> {}", _vote.id, counts, tally.total, chosen ? chosen->Info().id : "nothing"sv);
 
 		if (chosen && config.ChatMessagesEnabled() && config.chatWinnerMessage) {
-			int winnerVotes = 0;
-			for (std::size_t i = 0; i < optionCount; ++i) {
-				if (_vote.options[i] == chosen) {
-					winnerVotes = votesFor(i);
-				}
-			}
 			TwitchChat::Get().QueueMessage(tally.total == 0 ?
 					TrFormat("Keine Stimmen, der Zufall wählt: {}", "No votes, chance picks: {}", chosen->Name()) :
 					TrFormat("Gewonnen: {} ({} von {} Stimmen)", "Winner: {} ({} of {} votes)", chosen->Name(), winnerVotes, tally.total));
@@ -607,6 +661,8 @@ namespace Chaos
 	{
 		HUDSnapshot snapshot;
 		snapshot.visible = a_visible;
+		snapshot.streamerMode = _streamerMode;
+		snapshot.published = std::chrono::system_clock::now();
 		snapshot.chaosEnabled = _enabled;
 		snapshot.gamePaused = a_gamePaused;
 		snapshot.progress = std::clamp(_timer / std::max(1.0f, Config::Get().effectInterval), 0.0f, 1.0f);
@@ -632,7 +688,7 @@ namespace Chaos
 			for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 				const auto option = _vote.options[i];
 				vote.options.push_back(HUDVoteOption{
-					_vote.firstNumber + static_cast<int>(i),
+					tally.numbers[i],
 					std::string(option ? option->Name() : Tr("Zufälliger Effekt", "Random effect")),
 					i < tally.counts.size() ? tally.counts[i] : 0 });
 			}
@@ -652,7 +708,7 @@ namespace Chaos
 				break;
 			}
 
-			if (config.ChatMessagesEnabled()) {
+			if (!_streamerMode && config.ChatMessagesEnabled()) {
 				const auto auth = TwitchAuth::Get().GetStatus();
 				const auto key = config.hotkeyLogin.IsBound() ? std::format("[{}]", config.hotkeyLogin.DisplayName(IsEnglish())) :
 				                                                std::string(Tr("die Login-Taste", "the login key"));
@@ -686,8 +742,21 @@ namespace Chaos
 			}
 		}
 
-		std::lock_guard lock(_snapshotLock);
-		_snapshot = std::move(snapshot);
+		bool streamChanged;
+		{
+			std::lock_guard lock(_snapshotLock);
+			streamChanged = _snapshot.InStream() != snapshot.InStream();
+			_snapshot = std::move(snapshot);
+		}
+		if (streamChanged) {
+			// Start the worker only when a player actually uses the browser source.
+			if (!_streamStarted) {
+				std::thread([this] { RunStream(); }).detach();
+				_streamStarted = true;
+			} else {
+				_streamChanged.notify_one();
+			}
+		}
 	}
 
 	// ---------------------------------------------------------------------

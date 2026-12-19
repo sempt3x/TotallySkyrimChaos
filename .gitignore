@@ -8,3 +8,6 @@ vcpkg_installed/
 *.user
 tools/ConfigTool/bin/
 tools/ConfigTool/obj/
+tests/ConfigTool/bin/
+tests/ConfigTool/obj/
+data/SKSE/Plugins/TotallySkyrimChaos/OBS-state.json*

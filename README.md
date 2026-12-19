@@ -74,8 +74,8 @@ double-click the .exe. Best used while the game is closed, because changes take 
 | General | Language (Deutsch/English), time between effects, effect durations, chaos active right away, scenes |
 | Effects | Turn every effect on or off and weight it, with its share in percent |
 | Keys | Click a key and press the new one; warns about F5/F9, duplicates and game keys |
-| Twitch | Channel, voting mode, chat messages, **"Sign in with Twitch"**, own Client ID |
-| Display | Size, timer bar, effect list, vote panel, font, bar colour |
+| Twitch | Channel, voting mode, vote numbers, chat messages, **"Sign in with Twitch"**, own Client ID |
+| Display | Streamer mode, size, timer bar, effect list, vote panel, font, bar colour |
 
 | ![Config tool: General page](docs/images/config-general.png) | ![Config tool: Effects page](docs/images/config-effects.png) |
 |---|---|
@@ -115,6 +115,7 @@ bars with pointed ends like Skyrim's health and magicka bars and the white of Sk
 | **Page Down** | Trigger the next effect right away (ends a running vote) |
 | **Page Up** | Test mode: trigger all effects one after another |
 | **Insert** | Twitch: sign in again / switch account (only with chat messages) |
+| **Ctrl+F10** | Switch the chaos HUD between the game and [OBS only](#streamer-mode-in-obs) for this session |
 
 The keys can be changed by name in `SKSE\Plugins\TotallySkyrimChaos.ini` under `[Hotkeys]`, e.g. `sToggle = F7`,
 `sNextEffect = Ctrl+N` or `sTestMode = none`. F5 and F9 are quicksave and quickload in Skyrim, so don't use them.
@@ -124,8 +125,8 @@ The keys do nothing while the console (`~`) is open.
 
 1. Enter the channel name in the INI under `[Twitch]`: `sChannel = yourchannel`
 2. Start the game. The vote panel with three effects appears on the left.
-3. Chat types `1`, `2` or `3`. Every viewer has one vote per round and can change it with a new message. Only
-   messages that consist of the number alone count.
+3. Type the digit shown next to an effect into chat, by itself. Each viewer has one vote per round and can
+   change it with a new message.
 4. When the timer at the top runs out, the winner starts (ties are decided by chance) and a new vote begins.
 
 The mod only reads the public chat, anonymously and encrypted (`wss://irc-ws.chat.twitch.tv`). That needs no
@@ -137,10 +138,33 @@ Options in `[Twitch]`:
 | Setting | Effect |
 |---|---|
 | `bProportionalVoting = 1` | Chance matches the share of votes instead of "majority wins" |
-| `bRandomEffectOption = 1` | Fourth option "Random effect" (1, 2, 3 or 4) |
-| `bAlternateVoteNumbers = 1` | Every second round uses 4, 5, 6, so late votes don't count for the wrong option |
+| `bRandomEffectOption = 1` | Adds “Random effect” as a fourth choice |
+| `bAlternateVoteNumbers = 1` | Alternates 1–3 and 4–6, or 1–4 and 5–8 with four choices |
+| `bRandomVoteNumbers = 1` | Draws digits from 1–9, excluding the previous round’s digits. Overrides alternating numbers |
+
+Under **Twitch → Vote numbers**, choose **Fixed**, **Alternating** or **Random**. New configurations use
+**Alternating**. Both changing modes ignore late votes from the previous round. An older INI with
+`bAlternateVoteNumbers = 0` keeps fixed numbers starting at 1 until you change it.
 
 Without a channel, the mod picks the effects itself as before.
+
+#### Streamer mode in OBS
+
+By default, the timer, effects and vote panel appear in the game. To share them with viewers, enable
+**Capture third-party overlays** in OBS Game Capture for `SkyrimSE.exe` and check the preview.
+
+To keep the choices a surprise and show the chaos HUD only to viewers, follow these steps.
+
+1. Open the installed mod folder in MO2. Add `SKSE\Plugins\TotallySkyrimChaos\OBS.html` to OBS as a
+   **Browser** source with **Local file** enabled. Set the width and height to the game resolution and place
+   the source above Game Capture.
+2. Select **Display → Streamer mode → Stream only (OBS)** in the config tool, save, start Skyrim and load a character.
+3. Check the preview. **Ctrl+F10** switches modes during play and keeps the current vote and timer running.
+
+The browser source goes transparent in normal mode, during loading and shortly after the game closes.
+It reads `OBS-state.json` next to `OBS.html` and uses the bundled font. Keep the folder writable.
+The INI defaults are `bStreamerMode = 0` under `[UI]` and `sStreamerMode = Strg+F10` under `[Hotkeys]`.
+If you read chat, turn off optional chat messages to avoid seeing the choices and winner there.
 
 #### Chat messages (optional, with Twitch login)
 
@@ -213,8 +237,16 @@ Every effect has a weight in the INI (`0` = off).
 3. Check the log: `Documents\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos.log`
    (list of all effects, spawn pools, overlay status and every triggered effect).
 4. Go through all effects one by one with **Page Up**.
-5. Twitch: enter your own channel in the INI, type `1`, `2` or `3` in your own chat (browser) and check whether the
-   percentage bars react.
+5. Enter your Twitch channel, type a displayed number in chat and check the percentages. Switch with
+   **Ctrl+F10** and check that the vote is preserved in the OBS preview.
+
+After configuring CMake you can also run the voting, OBS and configuration tests without Skyrim.
+
+```powershell
+cmake --build build --config Release --target TSCVotingTests
+.\build\Release\TSCVotingTests.exe
+dotnet run --project tests/ConfigTool/IniTests.csproj -c Release
+```
 
 **Crash:** if the game crashes, the mod writes a crash report at the end of `TotallySkyrimChaos.log` (block
 `CRASH`): type of error, module and location, call stack with the mod's function names (from
@@ -237,6 +269,7 @@ src/
   Overlay.*             Hook on IDXGISwapChain::Present, Dear ImGui setup
   HUD.*                 Timer bar, effect list and vote panel in the style of Skyrim's menus
   HUDTypes.h            Data the controller hands to the HUD every frame
+  StreamOverlay.*       Live data for the local OBS browser source
   Game.*                Helpers (spawning, console commands, nearby actors, spawn pools)
   Config.*              INI parsing
   CrashLog.*            Crash report in the log (call stack with function names from the PDB)
@@ -247,6 +280,7 @@ src/
     WorldEffects.cpp    Fus Ro Dah, weather, slow motion, HUD, pacifism, earthquake, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
 data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
+data/SKSE/Plugins/TotallySkyrimChaos/OBS.html  Viewer-only overlay
 tools/ConfigTool/       Config tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim menu look (colours, lines, buttons, switches)
   Core/Strings.cs       All texts of the tool in German and English (Core/Loc.cs switches)
@@ -266,7 +300,6 @@ to `tools/ConfigTool/Model/EffectCatalog.cs` (if it is missing there, the tool s
 
 ### Planned
 
-- OBS browser source for the vote panel
 - More effects
 
 ### Credits
@@ -367,8 +400,8 @@ Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf
 | Allgemein | Sprache (Deutsch/English), Zeit zwischen Effekten, Effektdauern, Chaos sofort aktiv, Szenen |
 | Effekte | jeden Effekt an/aus schalten und gewichten, mit Anteil in Prozent |
 | Tasten | Taste anklicken und neue Taste drücken; warnt bei F5/F9, doppelten und Spieltasten |
-| Twitch | Kanal, Abstimmungsart, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
-| Anzeige | Größe, Timer-Leiste, Effektliste, Abstimmungsfeld, Schrift, Farbe der Leisten |
+| Twitch | Kanal, Abstimmungsart, Abstimmungszahlen, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
+| Anzeige | Streamer-Modus, Größe, Timer-Leiste, Effektliste, Abstimmungsfeld, Schrift, Farbe der Leisten |
 
 | ![Konfig-Tool: Seite Allgemein](docs/images/config-general.png) | ![Konfig-Tool: Seite Effekte](docs/images/config-effects.png) |
 |---|---|
@@ -413,6 +446,7 @@ wählen, eine eigene Schrift über `sFontFile`.
 | **Bild ab** | Sofort den nächsten Effekt auslösen (beendet eine laufende Abstimmung) |
 | **Bild auf** | Testmodus: alle Effekte der Reihe nach auslösen |
 | **Einfg** | Twitch: neu anmelden / Konto wechseln (nur mit Chatnachrichten) |
+| **Strg+F10** | Für diese Spielsitzung zwischen der Chaos-Anzeige im Spiel und [nur in OBS](#streamer-modus-in-obs) wechseln |
 
 Die Tasten lassen sich in `SKSE\Plugins\TotallySkyrimChaos.ini` unter `[Hotkeys]` mit Namen ändern, z. B.
 `sToggle = F7`, `sNextEffect = Strg+N` oder `sTestMode = keine`. F5 und F9 sind in Skyrim Schnellspeichern
@@ -422,8 +456,8 @@ und Schnellladen, die solltest du nicht verwenden. In der Konsole (`^`) reagiere
 
 1. In der INI unter `[Twitch]` den Kanalnamen eintragen: `sChannel = deinkanal`
 2. Spiel starten. Links erscheint das Abstimmungsfeld mit drei Effekten.
-3. Der Chat schreibt `1`, `2` oder `3`. Jeder Zuschauer hat eine Stimme pro Runde und kann sie durch
-   eine neue Nachricht ändern. Nur Nachrichten, die aus der Zahl allein bestehen, zählen.
+3. Wer abstimmt, schreibt die angezeigte Ziffer neben dem gewünschten Effekt allein in den Chat.
+   Jeder Zuschauer hat eine Stimme pro Runde und kann sie durch eine neue Nachricht ändern.
 4. Läuft der Timer oben ab, startet der Gewinner (bei Gleichstand entscheidet der Zufall) und eine neue
    Abstimmung beginnt.
 
@@ -436,10 +470,34 @@ Optionen in `[Twitch]`:
 | Einstellung | Wirkung |
 |---|---|
 | `bProportionalVoting = 1` | Chance entspricht dem Stimmenanteil statt „Mehrheit gewinnt“ |
-| `bRandomEffectOption = 1` | vierte Option „Zufälliger Effekt“ (1, 2, 3 oder 4) |
-| `bAlternateVoteNumbers = 1` | jede zweite Runde 4, 5, 6, damit verspätete Stimmen nicht falsch zählen |
+| `bRandomEffectOption = 1` | Ergänzt „Zufälliger Effekt“ als vierte Auswahl |
+| `bAlternateVoteNumbers = 1` | Wechselt zwischen 1–3 und 4–6, bei vier Optionen zwischen 1–4 und 5–8 |
+| `bRandomVoteNumbers = 1` | Zieht Ziffern aus 1–9 ohne die der letzten Runde. Hat Vorrang vor dem Wechsel |
+
+Unter **Twitch → Abstimmungszahlen** wählst du **Fest**, **Im Wechsel** oder **Zufällig**.
+Neue Konfigurationen nutzen **Im Wechsel**. Bei beiden wechselnden Varianten zählen verspätete Stimmen
+aus der vorigen Runde nicht mit. Eine ältere INI mit `bAlternateVoteNumbers = 0` behält feste Zahlen ab 1,
+bis du die Auswahl änderst.
 
 Ist kein Kanal eingetragen, wählt die Mod die Effekte wie bisher selbst aus.
+
+#### Streamer-Modus in OBS
+
+Standardmäßig siehst du Timer, Effekte und Abstimmung im Spiel. Damit auch deine Zuschauer sie sehen,
+aktiviere in der OBS-Spielaufnahme für `SkyrimSE.exe` **Drittanbieter-Overlays aufnehmen** und prüfe die Vorschau.
+
+Wenn du dich überraschen lassen möchtest, kannst du die Chaos-Anzeige nur im Stream einblenden.
+
+1. Öffne in MO2 den installierten Mod-Ordner. Füge in OBS eine **Browserquelle** mit **Lokale Datei** hinzu
+   und wähle `SKSE\Plugins\TotallySkyrimChaos\OBS.html`. Stelle Breite und Höhe auf die Spielauflösung ein
+   und lege die Quelle über die Spielaufnahme.
+2. Wähle im Konfig-Tool **Anzeige → Streamer-Modus → Nur im Stream (OBS)**, speichere, starte Skyrim und lade einen Spielstand.
+3. Prüfe die Vorschau. Mit **Strg+F10** wechselst du während des Spiels die Ansicht. Stimmen und Timer bleiben erhalten.
+
+Die Browserquelle wird im normalen Modus, beim Laden und kurz nach Spielende transparent. Sie liest
+`OBS-state.json` neben `OBS.html` und nutzt die mitgelieferte Schrift. Der Ordner muss beschreibbar sein.
+In der INI sind `bStreamerMode = 0` unter `[UI]` und `sStreamerMode = Strg+F10` unter `[Hotkeys]` voreingestellt.
+Wenn du den Chat mitliest, schalte die optionalen Chatnachrichten aus, damit du dort keine Optionen oder Gewinner siehst.
 
 #### Chatnachrichten (optional, mit Twitch-Anmeldung)
 
@@ -514,8 +572,16 @@ Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
 3. Log prüfen: `Dokumente\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos.log`
    (Liste aller Effekte, Spawn-Pools, Overlay-Status und jeder ausgelöste Effekt).
 4. Mit **Bild auf** alle Effekte nacheinander durchgehen.
-5. Twitch: eigenen Kanal in der INI eintragen, im eigenen Chat (Browser) `1`, `2` oder `3` schreiben und
-   prüfen, ob die Prozentbalken reagieren.
+5. Eigenen Twitch-Kanal eintragen, eine angezeigte Zahl im Chat schreiben und die Prozentbalken prüfen.
+   Mit **Strg+F10** wechseln und in der OBS-Vorschau prüfen, ob die Stimme erhalten bleibt.
+
+Nach der CMake-Konfiguration kannst du Abstimmung, OBS-Ausgabe und Einstellungen auch ohne Skyrim testen.
+
+```powershell
+cmake --build build --config Release --target TSCVotingTests
+.\build\Release\TSCVotingTests.exe
+dotnet run --project tests/ConfigTool/IniTests.csproj -c Release
+```
 
 **Absturz:** Stürzt das Spiel ab, schreibt die Mod einen Absturzbericht ans Ende von `TotallySkyrimChaos.log`
 (Block `CRASH`): Fehlerart, Modul und Stelle, Aufrufliste mit Funktionsnamen der Mod (aus
@@ -539,6 +605,7 @@ src/
   Overlay.*             Hook auf IDXGISwapChain::Present, Dear-ImGui-Initialisierung
   HUD.*                 Timer-Leiste, Effektliste und Abstimmungsfeld im Stil der Skyrim-Menüs
   HUDTypes.h            Daten, die der Controller pro Frame an das HUD gibt
+  StreamOverlay.*       Live-Daten für die lokale OBS-Browserquelle
   Game.*                Hilfsfunktionen (Spawnen, Konsolenbefehle, Actors in der Nähe, Spawn-Pools)
   Config.*              INI-Einlesen
   CrashLog.*            Absturzbericht im Log (Aufrufliste mit Funktionsnamen aus der PDB)
@@ -549,6 +616,7 @@ src/
     WorldEffects.cpp    Fus Ro Dah, Wetter, Zeitlupe, HUD, Pazifismus, Erdbeben, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
 data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
+data/SKSE/Plugins/TotallySkyrimChaos/OBS.html  Anzeige nur für Zuschauer
 tools/ConfigTool/       Konfig-Tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim-Menü-Look (Farben, Linien, Knöpfe, Schalter)
   Core/Strings.cs       alle Texte des Tools auf Deutsch und Englisch (Core/Loc.cs schaltet um)
@@ -570,7 +638,6 @@ englischem Namen. Danach eine Zeile in der INI unter `[Effects]` und in
 
 ### Geplant
 
-- OBS-Browserquelle für das Abstimmungsfeld
 - Weitere Effekte
 
 ### Mitwirkende und Quellen

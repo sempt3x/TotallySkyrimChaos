@@ -2,6 +2,9 @@
 
 #include "Hotkey.h"
 
+#include <cstdint>
+#include <unordered_map>
+
 namespace Chaos
 {
 	// Settings from Data/SKSE/Plugins/TotallySkyrimChaos.ini
@@ -26,13 +29,15 @@ namespace Chaos
 		Hotkey hotkeyNext{ 0x22 };    // Bild ab: next effect now (ends the vote early)
 		Hotkey hotkeyTest{ 0x21 };    // Bild auf: test mode, effects in fixed order
 		Hotkey hotkeyLogin{ 0x2D };   // Einfg: Twitch login / switch account
+		Hotkey hotkeyStreamerMode{ 0x79, true };  // Ctrl+F10: switch the HUD between game and OBS
 
 		// [Twitch]
 		bool        twitchEnabled{ true };
 		std::string twitchChannel;               // login name, empty = no voting
 		bool        proportionalVoting{ false };  // false: most votes wins, true: chance = share of votes
 		bool        randomEffectOption{ false };  // adds "Zufälliger Effekt" as an extra option
-		bool        alternateVoteNumbers{ false };  // every other vote uses 4-6 so late votes don't count for the wrong round
+		bool        alternateVoteNumbers{ true };  // alternate 1-3 / 4-6 or 1-4 / 5-8
+		bool        randomVoteNumbers{ false };    // overrides alternation, excludes the previous round's digits
 		bool        chatMessages{ false };        // post vote options into chat (needs a login)
 		bool        chatWinnerMessage{ true };    // also post the winner
 		std::string clientId{ "j9cmefqswt6ukk7caoy63k2ffbvixg" };  // Client ID of the mod's Twitch application (public, not a secret)
@@ -42,6 +47,7 @@ namespace Chaos
 		[[nodiscard]] bool ChatMessagesEnabled() const { return VotingEnabled() && chatMessages; }
 
 		// [UI]
+		bool          streamerMode{ false };
 		float         uiScale{ 1.0f };
 		std::string   fontFile;  // empty = the mod's own font (SKSE/Plugins/TotallySkyrimChaos/Fonts)
 		bool          showTimerBar{ true };

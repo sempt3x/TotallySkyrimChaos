@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
 	TotallySkyrimChaos
-	VERSION 0.4.4
+	VERSION 0.5.0
 	LANGUAGES CXX
 )
 
@@ -116,3 +116,9 @@ add_custom_target(
 	VERBATIM
 )
 add_dependencies(${PROJECT_NAME}_package ${PROJECT_NAME})
+
+# Standalone tests for chat voting and the OBS file. No running game or Twitch connection required.
+add_executable(TSCVotingTests EXCLUDE_FROM_ALL tests/VotingTests.cpp src/Twitch/VoteBox.cpp src/StreamOverlay.cpp)
+target_include_directories(TSCVotingTests PRIVATE src)
+target_compile_options(TSCVotingTests PRIVATE /utf-8 /W4 /permissive-)
+target_link_libraries(TSCVotingTests PRIVATE nlohmann_json::nlohmann_json)

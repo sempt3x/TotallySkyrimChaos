@@ -318,11 +318,20 @@ namespace Chaos
 		}
 	}
 
+	void HUD::Hide()
+	{
+		// Effects may expire while OBS is showing the HUD. Don't replay them on the next switch.
+		_visuals.clear();
+		_voteRound = 0;
+		_lastTrigger = 0;
+		_flash = 0.0f;
+	}
+
 	void HUD::Draw(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_height, float a_delta)
 	{
 		_time += a_delta;
-		if (!_font || !a_snapshot.visible) {
-			_visuals.clear();
+		if (!_font || !a_snapshot.InGame()) {
+			Hide();
 			return;
 		}
 

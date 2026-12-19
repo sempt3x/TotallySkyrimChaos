@@ -88,7 +88,8 @@ namespace Chaos::Overlay
 			const float delta = g_lastFrame ? std::chrono::duration<float>(now - *g_lastFrame).count() : 1.0f / 60.0f;
 			g_lastFrame = now;
 
-			if (!snapshot.visible) {
+			if (!snapshot.InGame()) {
+				g_hud.Hide();
 				return;
 			}
 

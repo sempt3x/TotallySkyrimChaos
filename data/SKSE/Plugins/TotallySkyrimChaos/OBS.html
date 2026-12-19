@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Totally Skyrim Chaos · OBS</title>
+<style>
+@font-face { font-family: Barlow; src: url("Fonts/BarlowCondensed-Regular.ttf"); }
+@font-face { font-family: Barlow; font-weight: 500; src: url("Fonts/BarlowCondensed-Medium.ttf"); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; background: transparent; }
+#hud {
+    --accent: #e8e3d6;
+    --rule: linear-gradient(90deg, transparent, #eeece6ab, transparent);
+    transform-origin: top left;
+    position: absolute;
+    color: #eeece6;
+    font: 20px/1 Barlow, Bahnschrift, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    text-shadow: 0 2px 3px black, 0 0 5px #000b;
+}
+#timer {
+    position: absolute;
+    inset: 0 0 auto;
+    padding: 8px 30px 18px;
+    background: linear-gradient(#0009, transparent);
+}
+.meter {
+    --shape: polygon(0 50%, 5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%);
+    clip-path: var(--shape);
+    background: #101010;
+    box-shadow: inset 0 0 0 1px #bcbab5;
+    height: 7px;
+    padding: 2px;
+}
+.meter::before {
+    content: "";
+    display: block;
+    height: 100%;
+    clip-path: var(--shape);
+    transform: scaleX(var(--fraction, 0));
+    transition: transform 200ms linear;
+    background: linear-gradient(#fff5, transparent 55%, #0006), var(--accent);
+}
+#timer .meter { height: 10px; }
+#timer .meter::before { transform-origin: left; box-shadow: inset -4px 0 white; }
+#timer.reset .meter::before { transition: none; }
+#timer.paused { --accent: #706e6a; }
+#effects {
+    position: absolute;
+    top: 41px;
+    right: 0;
+    text-align: right;
+    font-size: 24px;
+    letter-spacing: 1.5px;
+}
+.effect {
+    width: max-content;
+    min-width: 296px;
+    margin-left: auto;
+    padding: 7px 46px 6px 80px;
+    background: linear-gradient(90deg, transparent, #0008);
+    animation: appear .35s ease-out, highlight 1.7s ease-out;
+}
+.effect .meter { margin-top: 10px; }
+.instant .meter {
+    height: 1px;
+    padding: 0;
+    background: var(--rule);
+    box-shadow: none;
+    clip-path: none;
+    margin-bottom: 6px;
+}
+.instant .meter::before { display: none; }
+.instant .meter::after {
+    content: "";
+    display: block;
+    width: 5px;
+    height: 5px;
+    margin: auto;
+    background: #eeece6;
+    transform: translateY(-2px) rotate(45deg);
+}
+@keyframes appear { from { opacity: 0; transform: translateX(90px); } }
+@keyframes highlight { from { color: white; text-shadow: 0 0 12px #fff9, 0 2px 3px black; } }
+#vote {
+    position: absolute;
+    top: 191px;
+    left: 0;
+    width: 620px;
+    padding: 24px 150px 24px 40px;
+    background: linear-gradient(90deg, #000c, #000a 58%, transparent);
+    mask-image: linear-gradient(transparent, black 24px, black calc(100% - 24px), transparent);
+}
+header, footer { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+header { position: relative; padding-bottom: 9px; margin-bottom: 12px; }
+header::after {
+    content: "";
+    position: absolute;
+    inset: auto -40px 0 0;
+    height: 1px;
+    background: linear-gradient(90deg, #eeece6ab, transparent);
+}
+header::before, #status::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    bottom: -2px;
+    width: 5px;
+    height: 5px;
+    background: currentColor;
+    transform: rotate(45deg);
+}
+#heading, #paused { font-weight: 500; letter-spacing: 3.5px; color: white; }
+#count { font-size: 15px; color: #c0beb8; letter-spacing: 1.5px; }
+.option {
+    position: relative;
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) 45px;
+    align-items: center;
+    column-gap: 14px;
+    height: 40px;
+    margin-bottom: 4px;
+    color: #c0beb8;
+    animation: slide .35s ease-out both;
+}
+@keyframes slide { from { opacity: 0; transform: translateX(-60px); } }
+.leader { color: white; }
+.leader::before {
+    content: "";
+    position: absolute;
+    inset: 0 -30px 0 -14px;
+    background: linear-gradient(90deg, #ffffff26, transparent);
+    border-block: 1px solid;
+    border-image: linear-gradient(90deg, #ffffff73, transparent) 1;
+}
+.key {
+    background: #000b;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    text-align: center;
+    font: 500 19px/24px Barlow, Bahnschrift, sans-serif;
+    letter-spacing: 0;
+}
+.name, .percent { margin-bottom: 8px; white-space: nowrap; }
+.percent { text-align: right; font-size: 18px; }
+.share {
+    position: absolute;
+    inset: auto 0 5px 40px;
+    height: 3px;
+    background: #ffffff1a;
+}
+.share::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: #c0beb899;
+    transform-origin: left;
+    transform: scaleX(var(--fraction));
+    transition: transform .18s ease-out;
+}
+.leader .share::before { background: var(--accent); }
+footer { margin-top: 8px; font-size: 16px; letter-spacing: 1.5px; flex-wrap: wrap; }
+#status { font-size: 14px; color: #c0beb8; position: relative; padding-left: 16px; }
+#status::before { left: 2px; bottom: 4px; }
+#status.connected::before { background: var(--accent); }
+#status.retrying { color: #d65c4c; }
+#paused {
+    position: absolute;
+    top: 26px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 16px 0 30px;
+    width: 675px;
+    background: linear-gradient(90deg, transparent, #0009, transparent);
+    text-align: center;
+    font-size: 25px;
+}
+#paused::before, #paused::after {
+    content: "";
+    display: inline-block;
+    width: 150px;
+    height: 1px;
+    margin: 0 18px;
+    vertical-align: middle;
+    background: var(--rule);
+}
+</style>
+</head>
+<body>
+<main id="hud" hidden>
+    <div id="timer"><div class="meter"></div></div>
+    <div id="paused" hidden></div>
+    <div id="effects"></div>
+    <section id="vote" hidden>
+        <header><span id="heading"></span><span id="count"></span></header>
+        <div id="options"></div>
+        <footer><span id="hint"></span><span id="status"></span></footer>
+    </section>
+</main>
+<template id="option">
+    <div class="option"><span class="key"></span><span class="name"></span><span class="percent"></span><div class="share"></div></div>
+</template>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const hud = byId("hud");
+const effects = byId("effects");
+const options = byId("options");
+let lastFrame = 0;
+let lastRound = null;
+let previousProgress = 0;
+let scale = 1;
+
+function resize() {
+    // Match the in-game 1080p reference coordinates and keep the panel within the canvas.
+    const factor = Math.min(innerHeight / 1080 * scale, innerWidth / 1070, innerHeight / 620);
+    hud.style.transform = "scale(" + factor + ")";
+    hud.style.width = innerWidth / factor + "px";
+    hud.style.height = innerHeight / factor + "px";
+}
+window.addEventListener("resize", resize);
+
+function fitLabels() {
+    for (const label of options.querySelectorAll(".name")) {
+        label.style.fontSize = "";
+        if (label.scrollWidth > label.clientWidth && label.clientWidth) {
+            label.style.fontSize = Math.floor(20 * label.clientWidth / label.scrollWidth) + "px";
+        }
+    }
+}
+document.fonts.addEventListener("loadingdone", fitLabels);
+
+function renderVote(vote, en) {
+    byId("vote").hidden = !vote;
+    if (!vote) {
+        lastRound = null;
+        return;
+    }
+    if (vote.round !== lastRound) {
+        lastRound = vote.round;
+        byId("heading").textContent = en ? "Vote" : "Abstimmung";
+        options.replaceChildren();
+        for (const option of vote.options) {
+            const row = byId("option").content.firstElementChild.cloneNode(true);
+            row.style.animationDelay = (options.childElementCount * 80) + "ms";
+            row.querySelector(".key").textContent = option.number;
+            row.querySelector(".name").textContent = option.name;
+            options.append(row);
+        }
+        fitLabels();
+        const numbers = vote.options.map(o => o.number).join(", ").replace(/, (\d+)$/, en ? " or $1" : " oder $1");
+        byId("hint").textContent = en ? "Type " + numbers + " in chat" : "Schreibe " + numbers + " in den Chat";
+    }
+    const units = en ? ["vote", "votes"] : ["Stimme", "Stimmen"];
+    byId("count").textContent = vote.total + " " + units[vote.total === 1 ? 0 : 1];
+    const max = Math.max(...vote.options.map(o => o.votes));
+    vote.options.forEach((option, i) => {
+        const row = options.children[i];
+        const share = vote.total ? option.votes / vote.total : 0;
+        row.classList.toggle("leader", max > 0 && option.votes === max);
+        row.querySelector(".percent").textContent = Math.round(share * 100) + "%";
+        row.style.setProperty("--fraction", share);
+    });
+    const status = byId("status");
+    status.className = vote.link;
+    status.textContent = vote.link === "connected" ? "Twitch" : vote.link === "retrying"
+        ? (en ? "Twitch disconnected" : "Twitch getrennt") : (en ? "Connecting …" : "Verbinde …");
+}
+
+function renderEffects(entries) {
+    const current = new Map(Array.from(effects.children, row => [row.dataset.id, row]));
+    for (let i = 0; i < entries.length; ++i) {
+        const entry = entries[i];
+        const id = String(entry.id);
+        let row = current.get(id);
+        if (!row) {
+            row = document.createElement("div");
+            row.dataset.id = id;
+            row.className = entry.timed ? "effect" : "effect instant";
+            row.textContent = entry.name;
+            const meter = document.createElement("div");
+            meter.className = "meter";
+            row.append(meter);
+            effects.insertBefore(row, effects.children[i] || null);
+        }
+        current.delete(id);
+        row.style.setProperty("--fraction", entry.remaining / Math.max(entry.total, 0.01));
+    }
+    for (const row of current.values()) row.remove();
+}
+
+function render(frame) {
+    const en = frame.english;
+    hud.hidden = false;
+    hud.style.setProperty("--accent", frame.accent);
+    hud.style.opacity = frame.gamePaused ? .8 : 1;
+    scale = frame.scale;
+    resize();
+    const timer = byId("timer");
+    timer.hidden = frame.progress == null;
+    timer.classList.toggle("paused", frame.paused);
+    timer.classList.toggle("reset", frame.progress < previousProgress);
+    timer.style.setProperty("--fraction", frame.progress ?? 0);
+    previousProgress = frame.progress ?? 0;
+    byId("paused").hidden = !frame.paused;
+    byId("paused").textContent = en ? "Chaos paused" : "Chaos pausiert";
+    renderEffects(frame.entries);
+    renderVote(frame.vote, en);
+    lastFrame = frame.timestamp;
+}
+
+function clearHud() {
+    hud.hidden = true;
+    effects.replaceChildren();
+    lastFrame = 0;
+    lastRound = null;
+}
+
+// OBS serves local browser sources and their neighbouring files from the same origin.
+// A closed game cannot send a final blank frame. Expire the last one even if a read stalls.
+const stale = timestamp => !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 1500;
+setInterval(() => { if (!hud.hidden && stale(lastFrame)) clearHud(); }, 150);
+async function poll() {
+    try {
+        const response = await fetch("OBS-state.json", {cache: "no-store", signal: AbortSignal.timeout(1200)});
+        if (response.ok) {
+            const frame = await response.json();
+            if (!frame.visible || stale(frame.timestamp)) {
+                if (!hud.hidden) clearHud();
+            } else if (frame.timestamp !== lastFrame) {
+                render(frame);
+            }
+        }
+    } catch {
+        // The source can start before the game or briefly lose access during an update.
+    }
+    setTimeout(poll, hud.hidden ? 250 : 100);
+}
+poll();
+</script>
+</body>
+</html>

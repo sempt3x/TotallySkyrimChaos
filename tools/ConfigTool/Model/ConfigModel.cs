@@ -172,17 +172,19 @@ namespace ChaosConfig.Model
 
 		// ---------------- [Hotkeys]
 
-		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login" };
+		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login", "StreamerMode" };
 
 		public string HotkeyToggle { get => Get("Ende"); set => Set(value ?? ""); }
 		public string HotkeyNext { get => Get("Bild ab"); set => Set(value ?? ""); }
 		public string HotkeyTest { get => Get("Bild auf"); set => Set(value ?? ""); }
 		public string HotkeyLogin { get => Get("Einfg"); set => Set(value ?? ""); }
+		public string HotkeyStreamerMode { get => Get("Strg+F10"); set => Set(value ?? ""); }
 
 		public string HotkeyToggleText => HotkeyDisplay("Toggle");
 		public string HotkeyNextText => HotkeyDisplay("Next");
 		public string HotkeyTestText => HotkeyDisplay("Test");
 		public string HotkeyLoginText => HotkeyDisplay("Login");
+		public string HotkeyStreamerModeText => HotkeyDisplay("StreamerMode");
 
 		/// <summary>Slot that waits for a key press ("Toggle", "Next", ...), or null.</summary>
 		public string CapturingSlot { get => Get<string>(null); set => Set(value); }
@@ -193,7 +195,9 @@ namespace ChaosConfig.Model
 			"Toggle" => HotkeyToggle,
 			"Next" => HotkeyNext,
 			"Test" => HotkeyTest,
-			_ => HotkeyLogin,
+			"Login" => HotkeyLogin,
+			"StreamerMode" => HotkeyStreamerMode,
+			_ => throw new ArgumentOutOfRangeException(nameof(a_slot)),
 		};
 
 		public void SetHotkey(string a_slot, string a_text)
@@ -202,7 +206,9 @@ namespace ChaosConfig.Model
 			case "Toggle": HotkeyToggle = a_text; break;
 			case "Next": HotkeyNext = a_text; break;
 			case "Test": HotkeyTest = a_text; break;
-			default: HotkeyLogin = a_text; break;
+			case "Login": HotkeyLogin = a_text; break;
+			case "StreamerMode": HotkeyStreamerMode = a_text; break;
+			default: throw new ArgumentOutOfRangeException(nameof(a_slot));
 			}
 		}
 
@@ -216,7 +222,11 @@ namespace ChaosConfig.Model
 		public bool ProportionalVoting { get => Get(false); set => Set(value); }
 		public bool MajorityVoting { get => !ProportionalVoting; set => ProportionalVoting = !value; }
 		public bool RandomEffectOption { get => Get(false); set => Set(value); }
-		public bool AlternateVoteNumbers { get => Get(false); set => Set(value); }
+		enum NumberMode { Fixed, Alternating, Random }
+		NumberMode VoteNumbers { get => Get(NumberMode.Alternating); set => Set(value); }
+		public bool FixedVoteNumbers { get => VoteNumbers == NumberMode.Fixed; set { if (value) VoteNumbers = NumberMode.Fixed; } }
+		public bool AlternateVoteNumbers { get => VoteNumbers == NumberMode.Alternating; set { if (value) VoteNumbers = NumberMode.Alternating; } }
+		public bool RandomVoteNumbers { get => VoteNumbers == NumberMode.Random; set { if (value) VoteNumbers = NumberMode.Random; } }
 		public bool ChatMessages { get => Get(false); set => Set(value); }
 		public bool ChatWinnerMessage { get => Get(true); set => Set(value); }
 		public string ClientId { get => Get(""); set => Set(value ?? ""); }
@@ -245,6 +255,8 @@ namespace ChaosConfig.Model
 
 		// ---------------- [UI]
 
+		public bool StreamerMode { get => Get(false); set => Set(value); }
+		public bool InGameMode { get => !StreamerMode; set { if (value) StreamerMode = false; } }
 		public double Scale { get => Get(1.0); set => Set(Math.Max(0.25, Math.Min(4.0, value))); }
 		public string FontFile { get => Get(""); set => Set(value ?? ""); }  // empty = the mod's own font
 		public bool ShowTimerBar { get => Get(true); set => Set(value); }
@@ -318,6 +330,7 @@ namespace ChaosConfig.Model
 			case nameof(HotkeyNext):
 			case nameof(HotkeyTest):
 			case nameof(HotkeyLogin):
+			case nameof(HotkeyStreamerMode):
 			case nameof(CapturingSlot):
 				foreach (var slot in HotkeySlots) {
 					Raise("Hotkey" + slot + "Text");
@@ -333,6 +346,14 @@ namespace ChaosConfig.Model
 				break;
 			case nameof(ProportionalVoting):
 				Raise(nameof(MajorityVoting));
+				break;
+			case nameof(VoteNumbers):
+				Raise(nameof(FixedVoteNumbers));
+				Raise(nameof(AlternateVoteNumbers));
+				Raise(nameof(RandomVoteNumbers));
+				break;
+			case nameof(StreamerMode):
+				Raise(nameof(InGameMode));
 				break;
 			case nameof(ChaosInScenes):
 				Raise(nameof(SceneModePause));
@@ -415,18 +436,21 @@ namespace ChaosConfig.Model
 				HotkeyNext = a_ini.Get("Hotkeys", "sNextEffect") ?? "Bild ab";
 				HotkeyTest = a_ini.Get("Hotkeys", "sTestMode") ?? "Bild auf";
 				HotkeyLogin = a_ini.Get("Hotkeys", "sTwitchLogin") ?? "Einfg";
+				HotkeyStreamerMode = a_ini.Get("Hotkeys", "sStreamerMode") ?? "Strg+F10";
 				CapturingSlot = null;
 
 				TwitchEnabled = ReadBool(a_ini, "Twitch", "bEnabled", true);
 				Channel = a_ini.Get("Twitch", "sChannel") ?? "";
 				ProportionalVoting = ReadBool(a_ini, "Twitch", "bProportionalVoting", false);
 				RandomEffectOption = ReadBool(a_ini, "Twitch", "bRandomEffectOption", false);
-				AlternateVoteNumbers = ReadBool(a_ini, "Twitch", "bAlternateVoteNumbers", false);
+				VoteNumbers = ReadBool(a_ini, "Twitch", "bRandomVoteNumbers", false) ? NumberMode.Random :
+					ReadBool(a_ini, "Twitch", "bAlternateVoteNumbers", true) ? NumberMode.Alternating : NumberMode.Fixed;
 				ChatMessages = ReadBool(a_ini, "Twitch", "bChatMessages", false);
 				ChatWinnerMessage = ReadBool(a_ini, "Twitch", "bChatWinnerMessage", true);
 				ClientId = a_ini.Get("Twitch", "sClientId") ?? "";
 				OpenBrowserForLogin = ReadBool(a_ini, "Twitch", "bOpenBrowserForLogin", true);
 
+				StreamerMode = ReadBool(a_ini, "UI", "bStreamerMode", false);
 				Scale = ReadDouble(a_ini, "UI", "fScale", 1.0);
 				FontFile = a_ini.Get("UI", "sFontFile") ?? "";
 				ShowTimerBar = ReadBool(a_ini, "UI", "bShowTimerBar", true);
@@ -513,17 +537,20 @@ namespace ChaosConfig.Model
 			WriteHotkey(a_ini, "sNextEffect", HotkeyNext);
 			WriteHotkey(a_ini, "sTestMode", HotkeyTest);
 			WriteHotkey(a_ini, "sTwitchLogin", HotkeyLogin);
+			WriteHotkey(a_ini, "sStreamerMode", HotkeyStreamerMode);
 
 			WriteBool(a_ini, "Twitch", "bEnabled", TwitchEnabled);
 			WriteString(a_ini, "Twitch", "sChannel", NormalizeChannel(Channel) ?? "");
 			WriteBool(a_ini, "Twitch", "bProportionalVoting", ProportionalVoting);
 			WriteBool(a_ini, "Twitch", "bRandomEffectOption", RandomEffectOption);
 			WriteBool(a_ini, "Twitch", "bAlternateVoteNumbers", AlternateVoteNumbers);
+			WriteBool(a_ini, "Twitch", "bRandomVoteNumbers", RandomVoteNumbers);
 			WriteBool(a_ini, "Twitch", "bChatMessages", ChatMessages);
 			WriteBool(a_ini, "Twitch", "bChatWinnerMessage", ChatWinnerMessage);
 			WriteString(a_ini, "Twitch", "sClientId", ClientId.Trim());
 			WriteBool(a_ini, "Twitch", "bOpenBrowserForLogin", OpenBrowserForLogin);
 
+			WriteBool(a_ini, "UI", "bStreamerMode", StreamerMode);
 			WriteDouble(a_ini, "UI", "fScale", Scale);
 			WriteString(a_ini, "UI", "sFontFile", FontFile.Trim());
 			WriteBool(a_ini, "UI", "bShowTimerBar", ShowTimerBar);
