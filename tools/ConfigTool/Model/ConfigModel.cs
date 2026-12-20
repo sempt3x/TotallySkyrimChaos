@@ -263,7 +263,8 @@ namespace ChaosConfig.Model
 
 		public bool StreamerMode { get => Get(false); set => Set(value); }
 		public bool InGameMode { get => !StreamerMode; set { if (value) StreamerMode = false; } }
-		public double Scale { get => Get(1.0); set => Set(Math.Max(0.25, Math.Min(4.0, value))); }
+		const double DefaultScale = 1.2;
+		public double Scale { get => Get(DefaultScale); set => Set(Math.Max(0.25, Math.Min(4.0, value))); }
 		public string FontFile { get => Get(""); set => Set(value ?? ""); }  // empty = the mod's own font
 		public bool ShowTimerBar { get => Get(true); set => Set(value); }
 		public bool ShowEffectList { get => Get(true); set => Set(value); }
@@ -465,7 +466,7 @@ namespace ChaosConfig.Model
 				OpenBrowserForLogin = ReadBool(a_ini, "Twitch", "bOpenBrowserForLogin", true);
 
 				StreamerMode = ReadBool(a_ini, "UI", "bStreamerMode", false);
-				Scale = ReadDouble(a_ini, "UI", "fScale", 1.0);
+				Scale = ReadDouble(a_ini, "UI", "fScale", DefaultScale);
 				FontFile = a_ini.Get("UI", "sFontFile") ?? "";
 				ShowTimerBar = ReadBool(a_ini, "UI", "bShowTimerBar", true);
 				ShowEffectList = ReadBool(a_ini, "UI", "bShowEffectList", true);

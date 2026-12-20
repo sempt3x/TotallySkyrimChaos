@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
 	TotallySkyrimChaos
-	VERSION 0.6.0
+	VERSION 0.6.1
 	LANGUAGES CXX
 )
 
@@ -122,3 +122,11 @@ add_executable(TSCVotingTests EXCLUDE_FROM_ALL tests/VotingTests.cpp src/Twitch/
 target_include_directories(TSCVotingTests PRIVATE src)
 target_compile_options(TSCVotingTests PRIVATE /utf-8 /W4 /permissive-)
 target_link_libraries(TSCVotingTests PRIVATE nlohmann_json::nlohmann_json)
+
+# Exercise the Windows exception filter in a standalone process with a synthetic record.
+find_package(spdlog CONFIG REQUIRED)
+add_executable(TSCCrashLogTests EXCLUDE_FROM_ALL tests/CrashLogTests.cpp src/CrashLog.cpp)
+target_include_directories(TSCCrashLogTests PRIVATE src)
+target_compile_definitions(TSCCrashLogTests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(TSCCrashLogTests PRIVATE /utf-8 /W4 /permissive-)
+target_link_libraries(TSCCrashLogTests PRIVATE spdlog::spdlog dbghelp.lib)

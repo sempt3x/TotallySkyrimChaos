@@ -1,6 +1,7 @@
 #include "Overlay.h"
 
 #include "Controller.h"
+#include "CrashLog.h"
 #include "HUD.h"
 
 #include <Windows.h>
@@ -150,6 +151,7 @@ namespace Chaos::Overlay
 		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_swapChain, UINT a_syncInterval, UINT a_flags)
 		{
 			try {
+				const CrashLog::Scope step("Drawing HUD");
 				RenderFrame(a_swapChain);
 			} catch (const std::exception& e) {
 				logger::error("Overlay: {}", e.what());

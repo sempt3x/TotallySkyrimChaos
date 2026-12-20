@@ -28,10 +28,14 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
-	SKSE::Init(a_skse);
+	SKSE::Init(a_skse, SKSE::InitInfo{
+		.logPattern = "[%Y-%m-%d %T.%e] [thread %t] [%l] %v",
+		.logRotate = 5 });
 
-	logger::info("TotallySkyrimChaos {} loading, game version {}", TSC_VERSION, a_skse->RuntimeVersion().string("."));
-	Chaos::CrashLog::Install();
+	const auto versions = std::format("TotallySkyrimChaos {}, Skyrim {}, SKSE 0x{:08X}",
+		TSC_VERSION, a_skse->RuntimeVersion().string("."), a_skse->SKSEVersion());
+	logger::info("Loading {}", versions);
+	Chaos::CrashLog::Install(logger::log_directory().value_or(std::filesystem::path{}), versions);
 
 	Chaos::Controller::GetSingleton()->RegisterSerialization();
 

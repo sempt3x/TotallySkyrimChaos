@@ -3,12 +3,23 @@
 #include <Windows.h>
 
 #include <DbgHelp.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <csignal>
+#include <cstdint>
+#include <format>
+#include <fstream>
+#include <string>
+#include <utility>
+#include <spdlog/spdlog.h>
 
 namespace Chaos::CrashLog
 {
 	namespace
 	{
+		using namespace std::literals;
+
 		struct StepContext
 		{
 			const char*      what{ nullptr };
@@ -23,6 +34,56 @@ namespace Chaos::CrashLog
 		std::atomic_bool g_reporting{ false };
 		HMODULE          g_self{ nullptr };
 		bool             g_installed{ false };
+		std::filesystem::path g_reportPath;
+		std::string           g_versions;
+
+		// Never traverse game objects or wait for the main thread in the exception filter.
+		struct History
+		{
+			struct Entry
+			{
+				ULONGLONG time{};
+				char      text[192]{};
+			};
+			std::array<Entry, 16> entries{};
+			std::size_t next{};
+		};
+		History g_history;
+		std::atomic_flag g_historyBusy{};
+
+		class CrashReport
+		{
+		public:
+			CrashReport()
+			{
+				if (!g_reportPath.empty()) {
+					_file.open(g_reportPath, std::ios::trunc);
+				}
+			}
+
+			template <class... Args>
+			void Line(std::format_string<Args...> a_fmt, Args&&... a_args)
+			{
+				const auto text = std::format(a_fmt, std::forward<Args>(a_args)...);
+				if (_file.is_open()) {
+					_file << text << std::endl;
+				}
+				_session.append(text).push_back('\n');
+			}
+
+			void Finish()
+			{
+				// The faulting thread might already hold a logging lock. Finish the separate file first.
+				if (_file.is_open()) {
+					_file.close();
+				}
+				spdlog::critical("{}", _session);
+			}
+
+		private:
+			std::ofstream _file;
+			std::string   _session;
+		};
 
 		std::string ToUtf8(std::wstring_view a_text)
 		{
@@ -193,12 +254,12 @@ namespace Chaos::CrashLog
 			}
 		}
 
-		void WriteStack(const CONTEXT& a_context, const Symbols& a_symbols)
+		void WriteStack(CrashReport& a_report, const CONTEXT& a_context, const Symbols& a_symbols)
 		{
-			logger::critical("Call stack:");
+			a_report.Line("Call stack:");
 			CONTEXT context = a_context;
 			for (int i = 0; i < 48; ++i) {
-				logger::critical("  [{:2}] {}", i, Where(context.Rip, a_symbols));  // [0] may be 0x0: a call through a null pointer
+				a_report.Line("  [{:2}] {}", i, Where(context.Rip, a_symbols));
 				const auto previousRsp = context.Rsp;
 				if (!UnwindStep(context) || context.Rip == 0 || context.Rsp <= previousRsp) {
 					break;
@@ -206,31 +267,58 @@ namespace Chaos::CrashLog
 			}
 		}
 
-		void WriteStep()
+		void WriteHistory(CrashReport& a_report)
 		{
-			if (t_step.what) {
-				logger::critical("Chaos mod was running: {} '{}'", t_step.what, t_step.id);
+			if (g_historyBusy.test_and_set()) {
+				a_report.Line("Recent events unavailable during update");
+				return;
+			}
+			const auto history = g_history;
+			g_historyBusy.clear();
+			const auto now = ::GetTickCount64();
+			a_report.Line("Recent events, oldest first (context only):");
+			for (std::size_t i = 0; i < history.entries.size(); ++i) {
+				const auto& entry = history.entries[(history.next + i) % history.entries.size()];
+				if (entry.text[0]) {
+					a_report.Line("  -{} ms  {}", now - entry.time, entry.text);
+				}
 			}
 		}
 
-		void Report(const EXCEPTION_POINTERS& a_info)
+		void Report(const CONTEXT& a_context, const EXCEPTION_RECORD* a_record)
 		{
-			const auto& record = *a_info.ExceptionRecord;
-			const auto  address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
-			Symbols     symbols;
-
-			logger::critical("==================== CRASH ====================");
-			logger::critical("{} (0x{:08X}) at {}", ExceptionName(record.ExceptionCode), record.ExceptionCode, Where(address, symbols));
-			if ((record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || record.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
-				record.NumberParameters >= 2) {
-				const auto kind = record.ExceptionInformation[0] == 0 ? "reading"sv :
-				                  record.ExceptionInformation[0] == 8 ? "executing"sv :
-				                                                        "writing"sv;
-				logger::critical("{} address 0x{:X}", kind, record.ExceptionInformation[1]);
+			CrashReport report;
+			SYSTEMTIME time{};
+			::GetLocalTime(&time);
+			report.Line("==================== CRASH ====================");
+			report.Line("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03} local, thread {}, {}",
+				time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds,
+				::GetCurrentThreadId(), g_versions);
+			if (a_record) {
+				const auto& record = *a_record;
+				report.Line("{} (0x{:08X}) at 0x{:X}", ExceptionName(record.ExceptionCode), record.ExceptionCode,
+					reinterpret_cast<std::uintptr_t>(record.ExceptionAddress));
+				if ((record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || record.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
+					record.NumberParameters >= 2) {
+					const auto kind = record.ExceptionInformation[0] == 0 ? "reading"sv :
+					                  record.ExceptionInformation[0] == 8 ? "executing"sv : "writing"sv;
+					report.Line("{} address 0x{:X}", kind, record.ExceptionInformation[1]);
+				}
+			} else {
+				report.Line("abort() was called (e.g. an uncaught exception in a background thread)");
 			}
-			WriteStep();
-			WriteStack(*a_info.ContextRecord, symbols);
-			logger::critical("===============================================");
+			if (t_step.what) {
+				report.Line("Chaos mod step on this thread: {}{}{}", t_step.what, t_step.id.empty() ? "" : " ", t_step.id);
+			}
+			WriteHistory(report);
+			// Keep the exception and recent activity even if symbol resolution fails.
+			Symbols symbols;
+			if (a_record) {
+				report.Line("Fault location: {}", Where(reinterpret_cast<std::uintptr_t>(a_record->ExceptionAddress), symbols));
+			}
+			WriteStack(report, a_context, symbols);
+			report.Line("===============================================");
+			report.Finish();
 		}
 
 		LONG WINAPI Filter(EXCEPTION_POINTERS* a_info)
@@ -243,7 +331,7 @@ namespace Chaos::CrashLog
 			if (a_info && a_info->ExceptionRecord && a_info->ContextRecord &&
 				a_info->ExceptionRecord->ExceptionCode != EXCEPTION_STACK_OVERFLOW) {
 				try {
-					Report(*a_info);
+					Report(*a_info->ContextRecord, a_info->ExceptionRecord);
 				} catch (...) {
 				}
 			}
@@ -260,12 +348,7 @@ namespace Chaos::CrashLog
 				try {
 					CONTEXT context{};
 					::RtlCaptureContext(&context);
-					Symbols symbols;
-					logger::critical("==================== CRASH ====================");
-					logger::critical("abort() was called (an error nobody caught, e.g. in a background thread)");
-					WriteStep();
-					WriteStack(context, symbols);
-					logger::critical("===============================================");
+					Report(context, nullptr);
 				} catch (...) {
 				}
 				g_reporting = false;
@@ -276,8 +359,30 @@ namespace Chaos::CrashLog
 		}
 	}
 
-	void Install()
+	void Event(std::string_view a_text)
 	{
+		const auto now = ::GetTickCount64();
+		if (!g_historyBusy.test_and_set()) {
+			auto& entry = g_history.entries[g_history.next];
+			entry.time = now;
+			const auto length = a_text.copy(entry.text, sizeof(entry.text) - 1);
+			entry.text[length] = '\0';
+			g_history.next = (g_history.next + 1) % g_history.entries.size();
+			g_historyBusy.clear();
+		}
+		spdlog::info("{}", a_text);
+	}
+
+	std::string_view CurrentEffect() noexcept { return t_step.id; }
+
+	void Install(const std::filesystem::path& a_directory, std::string_view a_versions)
+	{
+		if (!g_installed) {
+			g_versions = a_versions;
+			if (!a_directory.empty()) {
+				g_reportPath = a_directory / "TotallySkyrimChaos-crash.log";
+			}
+		}
 		if (!g_self) {
 			::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 				reinterpret_cast<LPCWSTR>(&Install), &g_self);
@@ -293,10 +398,10 @@ namespace Chaos::CrashLog
 			if (previousAbort != SIG_DFL && previousAbort != SIG_IGN && previousAbort != SIG_ERR && previousAbort != OnAbort) {
 				g_nextAbort = previousAbort;
 			}
-			logger::info("Crash report: active (a crash is written to this log)");
+			spdlog::info("Crash report active{}", g_reportPath.empty() ? "" : " (latest report in TotallySkyrimChaos-crash.log)");
 		} else if (previous != Filter) {
 			g_next = previous;
-			logger::info("Crash report: another crash handler was set up in the meantime, it now runs after the mod's");
+			spdlog::info("Crash report: forwarding to another crash handler after recording the report");
 		}
 	}
 

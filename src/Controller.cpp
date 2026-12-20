@@ -64,6 +64,8 @@ namespace Chaos
 
 	void Controller::OnDataLoaded()
 	{
+		const CrashLog::Scope step("Data loaded");
+		CrashLog::Event("Loading settings and building spawn pools");
 		auto& config = Config::Get();
 		config.Load();
 		Game::BuildPools();
@@ -79,7 +81,8 @@ namespace Chaos
 		}
 		_enabled = config.startEnabled;
 		_streamerMode = config.streamerMode;
-		logger::info("HUD: {}", _streamerMode ? "OBS only" : "in game");
+		CrashLog::Event(std::format("HUD: {}, scale {:.2f}, voting {}", _streamerMode ? "OBS only" : "in game",
+			config.uiScale, config.votePanelRight ? "right" : "left"));
 		logger::info("{} effects registered, {} enabled", _effects.size(), enabled);
 
 		if (config.ChatMessagesEnabled()) {
@@ -101,6 +104,8 @@ namespace Chaos
 
 	void Controller::OnPreLoadGame()
 	{
+		const CrashLog::Scope step("Pre-load cleanup");
+		CrashLog::Event("Loading save, clearing old effects");
 		Game::SetWorldUnloading(true);  // effects that stop now leave the actors of the old world alone
 		StopAll();
 		_gameLoaded = false;
@@ -109,6 +114,8 @@ namespace Chaos
 
 	void Controller::OnGameStarted()
 	{
+		const CrashLog::Scope step("Starting game");
+		CrashLog::Event(std::format("Game started, {} pending effect restores", _pendingRestore.size()));
 		Game::SetWorldUnloading(false);
 		StopAll();
 		// The loading screen is still up here and the actors of the save are not set up yet:
@@ -127,11 +134,11 @@ namespace Chaos
 		_pendingRestore.clear();
 		for (const auto& [id, data] : pending) {
 			if (const auto effect = FindEffect(id)) {
-				logger::info("Undoing '{}' from the save", id);
+				CrashLog::Event(std::format("Restoring {}", effect->Info().id));
 				Guarded(effect, "RestoreAfterLoad", [&] { effect->RestoreAfterLoad(data); });
 			}
 		}
-		logger::info("Effects from the save undone");
+		CrashLog::Event("Effects from the save undone");
 	}
 
 	// ---------------------------------------------------------------------
@@ -158,6 +165,7 @@ namespace Chaos
 	// File I/O stays off the game and render threads. Sleep until a mode change or the next OBS update.
 	void Controller::RunStream()
 	{
+		const CrashLog::Scope step("OBS update");
 		const auto config = Config::Get();  // keep a stable copy for the lifetime of the worker
 		const auto source = std::filesystem::path("Data/SKSE/Plugins/TotallySkyrimChaos/OBS.html");
 		std::filesystem::path directory;
@@ -209,6 +217,7 @@ namespace Chaos
 
 	void Controller::Update()
 	{
+		const CrashLog::Scope step("Game update");
 		_updateQueued = false;
 
 		const auto now = std::chrono::steady_clock::now();
@@ -238,9 +247,9 @@ namespace Chaos
 		const bool sceneLock = _inScene && Config::Get().chaosInScenes == 0;
 
 		if (inWorld != _lastInWorld || _inScene != _lastSceneLock) {
-			logger::info("State: in world {}, scene {} ({}), chaos {}", inWorld, _inScene,
+			CrashLog::Event(std::format("State: in world {}, scene {} ({}), chaos {}", inWorld, _inScene,
 				!_inScene ? "-" : sceneLock ? "paused" : Config::Get().chaosInScenes == 1 ? "safe effects only" : "all effects",
-				_enabled ? "on" : "paused");
+				_enabled ? "on" : "paused"));
 			_lastInWorld = inWorld;
 			_lastSceneLock = _inScene;
 		}
@@ -312,7 +321,7 @@ namespace Chaos
 		const auto& config = Config::Get();
 		if (pressed(config.hotkeyToggle, 0)) {
 			_enabled = !_enabled;
-			logger::info("Chaos {}", _enabled ? "resumed" : "paused");
+			CrashLog::Event(_enabled ? "Chaos resumed" : "Chaos paused");
 		}
 		a_triggerNow = pressed(config.hotkeyNext, 1);
 		a_triggerTest = pressed(config.hotkeyTest, 2);
@@ -325,7 +334,7 @@ namespace Chaos
 		}
 		if (pressed(config.hotkeyStreamerMode, 4)) {
 			_streamerMode = !_streamerMode;
-			logger::info("HUD: {}", _streamerMode ? "OBS only" : "in game");
+			CrashLog::Event(_streamerMode ? "HUD: OBS only" : "HUD: in game");
 		}
 	}
 
@@ -462,7 +471,10 @@ namespace Chaos
 	bool Controller::StartEffect(Effect* a_effect)
 	{
 		const auto plan = PlanActivation(a_effect->Info().duration, DurationOf(a_effect), IsGroupActive("double"));
+		const auto serial = _nextSerial++;
+		CrashLog::Event(std::format("Starting #{} {}", serial, a_effect->Info().id));
 		if (!Guarded(a_effect, "Start", [&] { a_effect->Start(); })) {
+			CrashLog::Event(std::format("Start failed for #{} {}", serial, a_effect->Info().id));
 			if (a_effect->IsTimed()) {
 				Guarded(a_effect, "Rollback", [&] { a_effect->Stop(); });
 			}
@@ -477,6 +489,7 @@ namespace Chaos
 				if (AllowedInScene(a_effect) && !HasConflict(a_effect->Info())) {
 					Guarded(a_effect, "Repeat", [&] {
 						if (a_effect->CanStart()) {
+							CrashLog::Event(std::format("Repeating {}", a_effect->Info().id));
 							a_effect->Start();
 						}
 					});
@@ -484,15 +497,17 @@ namespace Chaos
 			});
 		}
 		const float duration = plan.duration;
-		_active.insert(_active.begin(), ActiveEffect{ a_effect, _nextSerial++, duration, duration });
+		_active.insert(_active.begin(), ActiveEffect{ a_effect, serial, duration, duration });
 		_lastEffect = a_effect;
 		++_triggerCount;
-		logger::info("Effect: {} ({}, {:.0f}s)", a_effect->Info().id, a_effect->Name(), duration);
+		CrashLog::Event(std::format("Started #{} {} ({}, {:.1f}s, {} in list)", serial, a_effect->Info().id, a_effect->Name(), duration, _active.size()));
 		return true;
 	}
 
 	void Controller::StopEffect(ActiveEffect& a_active)
 	{
+		CrashLog::Event(std::format("{} #{} {}", a_active.effect->IsTimed() ? "Stopping" : "Removing from HUD",
+			a_active.serial, a_active.effect->Info().id));
 		if (a_active.effect->IsTimed()) {
 			Guarded(a_active.effect, "Stop", [&] { a_active.effect->Stop(); });
 		}
@@ -767,7 +782,9 @@ namespace Chaos
 
 	void Controller::OnSave(SKSE::SerializationInterface* a_intfc)
 	{
+		const CrashLog::Scope step("Writing SKSE co-save");
 		const auto self = GetSingleton();
+		CrashLog::Event(std::format("Saving game, {} effects in list", self->_active.size()));
 		if (!a_intfc->OpenRecord(kRecordActive, kRecordVersion)) {
 			logger::error("Could not open co-save record");
 			return;
@@ -799,6 +816,8 @@ namespace Chaos
 
 	void Controller::OnLoad(SKSE::SerializationInterface* a_intfc)
 	{
+		const CrashLog::Scope step("Reading SKSE co-save");
+		CrashLog::Event("Reading effects from save");
 		const auto    self = GetSingleton();
 		std::uint32_t type = 0;
 		std::uint32_t version = 0;

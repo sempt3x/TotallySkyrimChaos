@@ -8,10 +8,12 @@ static void Check(bool condition, string message)
 }
 
 var model = new ConfigModel();
+Check(model.Scale == 1.2, "Initial display scale");
 Check(model.AlternateVoteNumbers && model.InGameMode && !model.StreamerMode, "Defaults for missing keys");
 var ini = IniFile.Load(Path.Combine(AppContext.BaseDirectory, "Defaults.ini"));
 model.Load(ini);
 Check(model.AlternateVoteNumbers && !model.StreamerMode && !model.IsDirty, "Bundled defaults");
+Check(model.Scale == 1.2 && ini.Get("UI", "fScale") == "1.2", "Bundled display scale");
 Check(model.VotePanelLeft && ini.Get("UI", "bVotePanelRight") == "0", "Default vote position");
 Check(model.HotkeyStreamerModeText == "Strg+F10", "German hotkey");
 Loc.Instance.SetEnglish(true);
@@ -44,6 +46,7 @@ Check(custom.Get("Effects", "kill_all_npcs") == "1", "Explicit NPC death activat
 Check(custom.Get("Effects", "clear_inventory") == "4", "Existing inventory setting preserved");
 
 var old = IniFile.Empty();
+old.Set("UI", "fScale", "1.0");
 old.Set("Effects", "Dance", "9");
 old.Set("Effects", "future_effect", "3");
 old.Set("Effects", "poison_bottles", "0");
@@ -67,6 +70,7 @@ Check(old.Get("Effects", "dance") == null && old.Get("Effects", "future_effect")
 Check(old.Get("Twitch", "bRandomVoteNumbers") == "1" && old.Get("UI", "bStreamerMode") == "1", "Saving settings");
 var loaded = new ConfigModel();
 loaded.Load(old);
+Check(model.Scale == 1.0 && loaded.Scale == 1.0, "Keep an explicitly saved scale");
 Check(loaded.VotePanelRight && !loaded.VotePanelLeft && old.Get("UI", "bVotePanelRight") == "1", "Restore right side");
 Check(loaded.RandomVoteNumbers && loaded.StreamerMode && !loaded.InGameMode && loaded.RandomEffectOption, "Reloading settings");
 Check(loaded.HotkeyStreamerModeText == "Shift+F6" && loaded.HotkeyLoginText == "Insert", "Independent key bindings");
@@ -81,4 +85,6 @@ model.Load(old);
 Check(model.VotePanelLeft && old.Get("UI", "bVotePanelRight") == "0", "Switch back to left");
 Check(model.AlternateVoteNumbers && !model.RandomVoteNumbers && !model.StreamerMode, "Switching back");
 Check(model.HotkeyStreamerModeText == Loc.T("Keys.None"), "Unbound key");
+model.LoadDefaults();
+Check(model.Scale == 1.2, "Reset display scale");
 Console.WriteLine("Config tool tests passed");

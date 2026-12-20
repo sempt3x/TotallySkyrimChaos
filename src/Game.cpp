@@ -1,5 +1,7 @@
 #include "Game.h"
 
+#include "CrashLog.h"
+
 namespace Chaos::Game
 {
 	namespace
@@ -169,6 +171,7 @@ namespace Chaos::Game
 		struct DeferredTask
 		{
 			float                 remaining;
+			std::string_view      effect;  // effect IDs are string literals
 			std::function<void()> task;
 		};
 		std::vector<DeferredTask> g_deferred;
@@ -176,7 +179,7 @@ namespace Chaos::Game
 
 	void RunLater(float a_delay, std::function<void()> a_task)
 	{
-		g_deferred.push_back({ a_delay, std::move(a_task) });
+		g_deferred.push_back({ a_delay, CrashLog::CurrentEffect(), std::move(a_task) });
 	}
 
 	void ProcessDeferred(float a_delta)
@@ -184,21 +187,22 @@ namespace Chaos::Game
 		if (g_deferred.empty()) {
 			return;
 		}
-		std::vector<std::function<void()>> due;
+		std::vector<DeferredTask> due;
 		for (auto it = g_deferred.begin(); it != g_deferred.end();) {
 			it->remaining -= a_delta;
 			if (it->remaining <= 0.0f) {
-				due.push_back(std::move(it->task));
+				due.push_back(std::move(*it));
 				it = g_deferred.erase(it);
 			} else {
 				++it;
 			}
 		}
-		for (auto& task : due) {
+		for (auto& pending : due) {
+			const CrashLog::Scope step("Deferred", pending.effect);
 			try {
-				task();
+				pending.task();
 			} catch (const std::exception& e) {
-				logger::error("Deferred task failed: {}", e.what());
+				logger::error("Deferred task for '{}' failed: {}", pending.effect, e.what());
 			}
 		}
 	}
@@ -238,6 +242,7 @@ namespace Chaos::Game
 	void ProcessRemovals(float a_delta)
 	{
 		for (auto it = g_removals.begin(); it != g_removals.end();) {
+			const CrashLog::Scope step("Removing spawned reference");
 			it->waited += a_delta;
 			const auto ref = it->handle.get();
 			if (!ref || ref->IsDeleted()) {

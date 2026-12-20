@@ -64,7 +64,7 @@ body { margin: 0; overflow: hidden; background: transparent; }
 #effects {
     flex: none;
     text-align: right;
-    font: 800 34px/1 "Barlow Semi Condensed", Barlow, Bahnschrift, sans-serif;
+    font: 800 31px/1 "Barlow Semi Condensed", Barlow, Bahnschrift, sans-serif;
     letter-spacing: .5px;
 }
 .effect {
@@ -170,7 +170,8 @@ const options = byId("vote");
 let lastFrame = 0;
 let lastRound = null;
 let previousProgress = 0;
-let scale = 1;
+const defaultScale = 1.2;
+let scale = defaultScale;
 
 function resize() {
     // Match the in-game 1080p reference coordinates and keep the panel within the canvas.
@@ -244,7 +245,7 @@ function render(frame) {
     hud.hidden = false;
     hud.style.setProperty("--accent", frame.accent);
     hud.style.opacity = frame.gamePaused ? .8 : 1;
-    scale = frame.scale;
+    scale = frame.scale ?? defaultScale;
     resize();
     const timer = byId("timer");
     timer.hidden = frame.progress == null;

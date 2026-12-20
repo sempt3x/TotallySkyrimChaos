@@ -202,12 +202,15 @@ namespace
 		frame.streamerMode = true;
 		const auto data = read();
 		Check(!frame.InGame() && frame.InStream() && data.at("visible"), "OBS only");
+		Check(config.uiScale == 1.2f && data.at("scale").get<float>() == 1.2f, "Default display scale");
 		const auto& choices = data.at("vote").at("options");
 		Check(choices.at(1).at("number") == 5 && choices.at(1).at("name") == "Zufälliger Effekt", "OBS vote");
 		Check(!data.at("vote").contains("total") && !choices.at(0).contains("votes"), "Compact OBS vote");
 		Check(!data.at("vote").at("right").get<bool>(), "Left by default");
 		config.votePanelRight = true;
+		config.uiScale = 1.0f;
 		const auto right = read();
+		Check(right.at("scale") == 1.0f, "Custom display scale");
 		Check(right.at("vote").at("right").get<bool>() && right.at("vote").at("options") == choices, "Switch voting side");
 		Check(data.at("entries").at(0).at("remaining") == 12 && data.at("progress") == 0.25, "OBS widgets");
 		Check(!data.at("vote").contains("link") && !data.at("vote").contains("channel") && !data.at("vote").contains("authText"), "Twitch status in OBS");

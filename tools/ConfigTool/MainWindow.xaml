@@ -155,6 +155,12 @@
                                 </c:SettingRow>
                             </StackPanel>
                         </HeaderedContentControl>
+
+                        <HeaderedContentControl Style="{StaticResource Section}" Header="{c:Tr Logs.Section}">
+                            <c:SettingRow Title="{c:Tr Logs.Title}" Description="{c:Tr Logs.Description}">
+                                <Button Content="{c:Tr Logs.Open}" Click="OnOpenLogs" />
+                            </c:SettingRow>
+                        </HeaderedContentControl>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

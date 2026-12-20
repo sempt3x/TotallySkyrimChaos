@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -119,6 +120,20 @@ namespace ChaosConfig
 		}
 
 		void OnSave(object a_sender, RoutedEventArgs a_args) => Save();
+
+		void OnOpenLogs(object a_sender, RoutedEventArgs a_args)
+		{
+			try {
+				var folder = Paths.LogFolder();
+				if (!Directory.Exists(folder)) {
+					_model.Flash(() => Loc.T("Logs.Missing"), true);
+					return;
+				}
+				Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+			} catch (Exception e) {
+				_model.Flash(() => Loc.F("Logs.Failed", e.Message), true);
+			}
+		}
 
 		void OnRevert(object a_sender, RoutedEventArgs a_args)
 		{

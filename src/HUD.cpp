@@ -532,7 +532,7 @@ namespace Chaos
 		SyncVisuals(a_snapshot, a_delta);
 
 		const float s = a_scale;
-		const float fontSize = 34.0f * s;
+		const float fontSize = 31.0f * s;
 		const float spacing = 0.5f * s;
 		const float rightX = a_width - 46.0f * s;
 		// At high zoom, keep long names clear of the screen edge and any votes on the left.

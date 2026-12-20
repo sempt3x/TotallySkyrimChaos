@@ -73,7 +73,7 @@ double-click the .exe. Best used while the game is closed, because changes take 
 
 | Page | Contents |
 |---|---|
-| General | Language (Deutsch/English), time between effects, effect durations, chaos active right away, scenes |
+| General | Language (Deutsch/English), time between effects, effect durations, chaos active right away, scenes, log folder |
 | Effects | Turn every effect on or off and weight it, with its share in percent |
 | Keys | Click a key and press the new one; warns about F5/F9, duplicates and game keys |
 | Twitch | Channel, voting mode, vote numbers, chat messages, **"Sign in with Twitch"**, own Client ID |
@@ -108,7 +108,8 @@ The in-game display uses the bundled font **Barlow Condensed** (similar to Skyri
 bars with pointed ends like Skyrim's health and magicka bars and the white of Skyrim's menus
 (`sAccentColor = E8E3D6`). Gold (`D9B56A`) or other colours can be picked under *Display*, your own font via
 `sFontFile`. Active effects use [Barlow Semi Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed)
-by default. At 1080p and standard zoom, names are 34 px and the bars showing time left are 12 px high.
+by default. At 1080p and a scale of 1.0, names are 31 px and the bars showing time left are 12 px high.
+**Display → Size** defaults to **1.2** in game and in OBS. An existing `[UI]` value for `fScale` takes precedence.
 Voting choices use Barlow Condensed Bold.
 The numbers scale with the resolution independently of the layout zoom. Each choice gets its own translucent
 strip showing only the number and effect name, for example **3: Slow Motion**.
@@ -292,18 +293,29 @@ can also kill quest NPCs with a single melee hit. Deaths can permanently break q
 5. Enter your Twitch channel, type a displayed number in chat and switch with **Ctrl+F10**. Check that the
    numbers, names and position match in the OBS preview and that the chosen effect starts when the timer expires.
 
-After configuring CMake you can also run the voting, OBS and configuration tests without Skyrim.
+After configuring CMake you can test voting, OBS, configuration and crash reporting without Skyrim.
 
 ```powershell
-cmake --build build --config Release --target TSCVotingTests
+cmake --build build --config Release --target TSCVotingTests TSCCrashLogTests
 .\build\Release\TSCVotingTests.exe
+.\build\Release\TSCCrashLogTests.exe
 dotnet run --project tests/ConfigTool/IniTests.csproj -c Release
 ```
 
-**Crash:** if the game crashes, the mod writes a crash report at the end of `TotallySkyrimChaos.log` (block
-`CRASH`): type of error, module and location, call stack with the mod's function names (from
-`TotallySkyrimChaos.pdb`, which is why it sits next to the DLL) and which effect was running. An installed crash
-logger (e.g. Crash Logger SSE) keeps working. The log is overwritten on the next game start, so back it up first.
+### Finding a crash report
+
+In the config tool, choose **General → Diagnostics → Open log folder**.
+
+- `TotallySkyrimChaos-crash.log` contains the latest crash the mod captured. Check the timestamp, exception,
+  fault location and call stack. The report lists up to 16 recent events and the mod step on the failing thread
+  when available. The last effect alone does not establish the cause. Keep `TotallySkyrimChaos.pdb` beside the
+  DLL so the report can include function names and line numbers.
+- `TotallySkyrimChaos.log` records the current session. After restarting, look in `TotallySkyrimChaos.1.log`
+  for the previous session. The mod keeps up to five previous logs. They can contain local paths, Twitch names
+  and a temporary sign-in link if the browser did not open. Remove those details before sharing a session log.
+
+A freeze or forced shutdown can leave no new report. Check the last entries in the matching session log
+and any other installed crash logger. The mod forwards the exception to the previous handler.
 
 ### Project structure
 
@@ -324,7 +336,7 @@ src/
   StreamOverlay.*       Live data for the local OBS browser source
   Game.*                Helpers (spawning, console commands, nearby actors, spawn pools)
   Config.*              INI parsing
-  CrashLog.*            Crash report in the log (call stack with function names from the PDB)
+  CrashLog.*            Recent events and crash reports with call stacks and PDB symbols
   Effects/
     Effect.h            Base class
     SpawnEffects.cpp    Dragon, monsters, mob, chickens, cheese, Lydia
@@ -462,7 +474,7 @@ Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf
 
 | Seite | Inhalt |
 |---|---|
-| Allgemein | Sprache (Deutsch/English), Zeit zwischen Effekten, Effektdauern, Chaos sofort aktiv, Szenen |
+| Allgemein | Sprache (Deutsch/English), Zeit zwischen Effekten, Effektdauern, Chaos sofort aktiv, Szenen, Log-Ordner |
 | Effekte | jeden Effekt an/aus schalten und gewichten, mit Anteil in Prozent |
 | Tasten | Taste anklicken und neue Taste drücken; warnt bei F5/F9, doppelten und Spieltasten |
 | Twitch | Kanal, Abstimmungsart, Abstimmungszahlen, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
@@ -503,7 +515,9 @@ Futura Condensed), Leisten mit spitzen Enden wie Skyrims Lebens- und Magieleiste
 Skyrim-Menüs (`sAccentColor = E8E3D6`). Gold (`D9B56A`) oder andere Farben lassen sich unter *Anzeige*
 wählen, eine eigene Schrift über `sFontFile`. Aktive Effekte erscheinen standardmäßig in
 [Barlow Semi Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed).
-Bei 1080p und Standardzoom beträgt die Schriftgröße 34 Pixel. Die Balken für die Restzeit sind 12 Pixel hoch.
+Bei 1080p und einer Skalierung von 1,0 beträgt die Schriftgröße 31 Pixel. Die Balken für die Restzeit sind 12 Pixel hoch.
+Unter **Anzeige → Größe** ist für Spiel und OBS **1,2** voreingestellt. Ein gespeicherter Wert für `fScale`
+im Abschnitt `[UI]` hat Vorrang.
 Die Abstimmungsoptionen nutzen Barlow Condensed Bold.
 Die Größe der Zahlen richtet sich unabhängig vom Layout-Zoom nach der Auflösung. Jede Option steht auf einem
 eigenen halbtransparenten Streifen und zeigt nur Zahl und Effektname, zum Beispiel **3: Zeitlupe**.
@@ -697,19 +711,31 @@ Todesfälle können Quests dauerhaft unspielbar machen.
 5. Eigenen Twitch-Kanal eintragen, eine angezeigte Zahl im Chat schreiben und mit **Strg+F10** wechseln.
    In OBS Zahlen, Namen und Position prüfen und nach Ablauf des Timers den gewählten Effekt kontrollieren.
 
-Nach der CMake-Konfiguration kannst du Abstimmung, OBS-Ausgabe und Einstellungen auch ohne Skyrim testen.
+Nach der CMake-Konfiguration kannst du Abstimmung, OBS-Ausgabe, Einstellungen und Absturzberichte ohne Skyrim testen.
 
 ```powershell
-cmake --build build --config Release --target TSCVotingTests
+cmake --build build --config Release --target TSCVotingTests TSCCrashLogTests
 .\build\Release\TSCVotingTests.exe
+.\build\Release\TSCCrashLogTests.exe
 dotnet run --project tests/ConfigTool/IniTests.csproj -c Release
 ```
 
-**Absturz:** Stürzt das Spiel ab, schreibt die Mod einen Absturzbericht ans Ende von `TotallySkyrimChaos.log`
-(Block `CRASH`): Fehlerart, Modul und Stelle, Aufrufliste mit Funktionsnamen der Mod (aus
-`TotallySkyrimChaos.pdb`, die deshalb neben der DLL liegt) und welcher Effekt gerade lief. Ein installierter
-Crash-Logger (z. B. Crash Logger SSE) arbeitet trotzdem weiter. Das Log wird beim nächsten Spielstart
-überschrieben, also vorher sichern.
+### Absturzbericht finden
+
+Wähle im Konfig-Tool **Allgemein → Diagnose → Log-Ordner öffnen**.
+
+- `TotallySkyrimChaos-crash.log` enthält den letzten erfassten Absturz. Prüfe Zeitstempel, Fehlerart,
+  Fehlerstelle und Aufrufliste. Der Bericht zeigt bis zu 16 vorherige Ereignisse und, falls bekannt,
+  den Arbeitsschritt der Mod im betroffenen Thread. Der letzte Effekt allein belegt keine Ursache.
+  Lass die `TotallySkyrimChaos.pdb` neben der DLL liegen, damit Funktionsnamen und Zeilennummern erscheinen können.
+- `TotallySkyrimChaos.log` protokolliert die laufende Sitzung. Nach einem Neustart findest du die vorherige
+  Sitzung in `TotallySkyrimChaos.1.log`. Die Mod bewahrt bis zu fünf frühere Protokolle auf. Diese können lokale
+  Pfade, Twitch-Namen und bei ausgebliebenem Browserstart einen temporären Anmeldelink enthalten.
+  Entferne diese Angaben, bevor du ein Sitzungsprotokoll weitergibst.
+
+Wenn das Spiel einfriert oder zwangsweise beendet wird, kann ein neuer Bericht fehlen. Prüfe dann die letzten
+Einträge der betreffenden Sitzung und die Berichte weiterer installierter Crash-Logger. Die Mod reicht den
+Fehler an den vorherigen Handler weiter.
 
 ### Projektstruktur
 
@@ -730,7 +756,7 @@ src/
   StreamOverlay.*       Live-Daten für die lokale OBS-Browserquelle
   Game.*                Hilfsfunktionen (Spawnen, Konsolenbefehle, Actors in der Nähe, Spawn-Pools)
   Config.*              INI-Einlesen
-  CrashLog.*            Absturzbericht im Log (Aufrufliste mit Funktionsnamen aus der PDB)
+  CrashLog.*            Letzte Ereignisse und Absturzberichte mit Aufrufliste und PDB-Symbolen
   Effects/
     Effect.h            Basisklasse
     SpawnEffects.cpp    Drache, Monster, Mob, Hühner, Käse, Lydia

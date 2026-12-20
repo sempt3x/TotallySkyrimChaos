@@ -48,7 +48,7 @@ namespace Chaos
 
 		// [UI]
 		bool          streamerMode{ false };
-		float         uiScale{ 1.0f };
+		float         uiScale{ 1.2f };
 		std::string   fontFile;  // empty = the mod's own font (SKSE/Plugins/TotallySkyrimChaos/Fonts)
 		bool          showTimerBar{ true };
 		bool          showEffectList{ true };

@@ -56,20 +56,23 @@ namespace ChaosConfig.Core
 		/// Where the plugin keeps the Twitch login: Documents\My Games\&lt;game&gt;\SKSE (same as the SKSE log).
 		/// Steam uses "Skyrim Special Edition", GOG "Skyrim Special Edition GOG": take the one the mod already uses.
 		/// </summary>
-		public static string LoginFile()
+		public static string LoginFile() => Path.Combine(SkseFolder(kLoginName, "TotallySkyrimChaos.log"), kLoginName);
+
+		public static string LogFolder() => SkseFolder("TotallySkyrimChaos.log", "TotallySkyrimChaos-crash.log", kLoginName);
+
+		static string SkseFolder(params string[] a_markers)
 		{
 			var myGames = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games");
 			var games = new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" };
 			var folders = games.Select(g => Path.Combine(myGames, g, "SKSE")).ToList();
 
-			foreach (var marker in new[] { kLoginName, "TotallySkyrimChaos.log" }) {
+			foreach (var marker in a_markers) {
 				var hit = folders.FirstOrDefault(f => File.Exists(Path.Combine(f, marker)));
 				if (hit != null) {
-					return Path.Combine(hit, kLoginName);
+					return hit;
 				}
 			}
-			var existing = folders.FirstOrDefault(Directory.Exists) ?? folders[0];
-			return Path.Combine(existing, kLoginName);
+			return folders.FirstOrDefault(Directory.Exists) ?? folders[0];
 		}
 
 		public static bool IsSkyrimRunning()
