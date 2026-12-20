@@ -6,6 +6,8 @@
 <style>
 @font-face { font-family: Barlow; src: url("Fonts/BarlowCondensed-Regular.ttf"); }
 @font-face { font-family: Barlow; font-weight: 500; src: url("Fonts/BarlowCondensed-Medium.ttf"); }
+@font-face { font-family: Barlow; font-weight: 700; src: url("Fonts/BarlowCondensed-Bold.ttf"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 800; src: url("Fonts/BarlowSemiCondensed-ExtraBold.ttf"); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; background: transparent; }
@@ -31,7 +33,6 @@ body { margin: 0; overflow: hidden; background: transparent; }
     clip-path: var(--shape);
     background: #101010;
     box-shadow: inset 0 0 0 1px #bcbab5;
-    height: 7px;
     padding: 2px;
 }
 .meter::before {
@@ -47,125 +48,85 @@ body { margin: 0; overflow: hidden; background: transparent; }
 #timer .meter::before { transform-origin: left; box-shadow: inset -4px 0 white; }
 #timer.reset .meter::before { transition: none; }
 #timer.paused { --accent: #706e6a; }
-#effects {
+#lists {
     position: absolute;
-    top: 41px;
-    right: 0;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding-top: 41px;
+}
+#effects, #vote {
+    color: white;
+    text-transform: none;
+    text-shadow: 0 1px 2px black, 0 0 3px #000b;
+}
+#effects {
+    flex: none;
     text-align: right;
-    font-size: 24px;
-    letter-spacing: 1.5px;
+    font: 800 34px/1 "Barlow Semi Condensed", Barlow, Bahnschrift, sans-serif;
+    letter-spacing: .5px;
 }
 .effect {
     width: max-content;
-    min-width: 296px;
+    min-width: calc(80px + 220px + 46px);
     margin-left: auto;
-    padding: 7px 46px 6px 80px;
-    background: linear-gradient(90deg, transparent, #0008);
+    padding: 7px 46px 8px 80px;
+    background: linear-gradient(90deg, transparent, rgb(0 0 0 / 62%) 80px, rgb(0 0 0 / 70%));
     animation: appear .35s ease-out, highlight 1.7s ease-out;
 }
-.effect .meter { margin-top: 10px; }
+.effect .meter { margin-top: 7px; height: 12px; }
 .instant .meter {
-    height: 1px;
+    display: grid;
+    place-items: center;
     padding: 0;
-    background: var(--rule);
+    background: var(--rule) center / 100% 2px no-repeat;
     box-shadow: none;
     clip-path: none;
-    margin-bottom: 6px;
 }
 .instant .meter::before { display: none; }
 .instant .meter::after {
     content: "";
-    display: block;
-    width: 5px;
-    height: 5px;
-    margin: auto;
+    width: 6px;
+    height: 6px;
     background: #eeece6;
-    transform: translateY(-2px) rotate(45deg);
-}
-@keyframes appear { from { opacity: 0; transform: translateX(90px); } }
-@keyframes highlight { from { color: white; text-shadow: 0 0 12px #fff9, 0 2px 3px black; } }
-#vote {
-    position: absolute;
-    top: 191px;
-    left: 0;
-    width: 620px;
-    padding: 24px 150px 24px 40px;
-    background: linear-gradient(90deg, #000c, #000a 58%, transparent);
-    mask-image: linear-gradient(transparent, black 24px, black calc(100% - 24px), transparent);
-}
-header, footer { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-header { position: relative; padding-bottom: 9px; margin-bottom: 12px; }
-header::after {
-    content: "";
-    position: absolute;
-    inset: auto -40px 0 0;
-    height: 1px;
-    background: linear-gradient(90deg, #eeece6ab, transparent);
-}
-header::before, #status::before {
-    content: "";
-    position: absolute;
-    left: -2px;
-    bottom: -2px;
-    width: 5px;
-    height: 5px;
-    background: currentColor;
     transform: rotate(45deg);
 }
-#heading, #paused { font-weight: 500; letter-spacing: 3.5px; color: white; }
-#count { font-size: 15px; color: #c0beb8; letter-spacing: 1.5px; }
+@keyframes appear { from { opacity: 0; transform: translateX(90px); } }
+@keyframes highlight { from { text-shadow: 0 1px 2px black, 0 0 3px #000b, 0 0 10px #fff6; } }
+#vote {
+    position: absolute;
+    font-weight: 700;
+    top: 100px;
+    left: 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+/* On the right, place the choices in the same column as the effects. */
+#vote.right {
+    position: static;
+    flex: none;
+    margin: 59px 46px 24px 0;
+    align-items: flex-end;
+}
 .option {
-    position: relative;
     display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) 45px;
-    align-items: center;
-    column-gap: 14px;
-    height: 40px;
-    margin-bottom: 4px;
-    color: #c0beb8;
-    animation: slide .35s ease-out both;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    align-content: center;
+    column-gap: 7px;
+    padding: 0 14px;
+    height: max(44px, calc(44 * var(--digit-unit, 1px)));
+    white-space: nowrap;
+    background: rgb(0 0 0 / 64%);
+    animation: vote-in .18s ease-out both;
 }
-@keyframes slide { from { opacity: 0; transform: translateX(-60px); } }
-.leader { color: white; }
-.leader::before {
-    content: "";
-    position: absolute;
-    inset: 0 -30px 0 -14px;
-    background: linear-gradient(90deg, #ffffff26, transparent);
-    border-block: 1px solid;
-    border-image: linear-gradient(90deg, #ffffff73, transparent) 1;
-}
-.key {
-    background: #000b;
-    border: 1px solid currentColor;
-    border-radius: 3px;
-    text-align: center;
-    font: 500 19px/24px Barlow, Bahnschrift, sans-serif;
-    letter-spacing: 0;
-}
-.name, .percent { margin-bottom: 8px; white-space: nowrap; }
-.percent { text-align: right; font-size: 18px; }
-.share {
-    position: absolute;
-    inset: auto 0 5px 40px;
-    height: 3px;
-    background: #ffffff1a;
-}
-.share::before {
-    content: "";
-    display: block;
-    height: 100%;
-    background: #c0beb899;
-    transform-origin: left;
-    transform: scaleX(var(--fraction));
-    transition: transform .18s ease-out;
-}
-.leader .share::before { background: var(--accent); }
-footer { margin-top: 8px; font-size: 16px; letter-spacing: 1.5px; flex-wrap: wrap; }
-#status { font-size: 14px; color: #c0beb8; position: relative; padding-left: 16px; }
-#status::before { left: 2px; bottom: 4px; }
-#status.connected::before { background: var(--accent); }
-#status.retrying { color: #d65c4c; }
+@keyframes vote-in { from { opacity: 0; } }
+.number { font-size: calc(36 * var(--digit-unit, 1px)); letter-spacing: 0; }
+.name { max-width: 440px; font-size: 26px; letter-spacing: .015em; }
+#paused { font-weight: 500; letter-spacing: 3.5px; color: white; }
 #paused {
     position: absolute;
     top: 26px;
@@ -192,22 +153,20 @@ footer { margin-top: 8px; font-size: 16px; letter-spacing: 1.5px; flex-wrap: wra
 <main id="hud" hidden>
     <div id="timer"><div class="meter"></div></div>
     <div id="paused" hidden></div>
-    <div id="effects"></div>
-    <section id="vote" hidden>
-        <header><span id="heading"></span><span id="count"></span></header>
-        <div id="options"></div>
-        <footer><span id="hint"></span><span id="status"></span></footer>
-    </section>
+    <div id="lists">
+        <section id="vote" hidden></section>
+        <div id="effects"></div>
+    </div>
 </main>
 <template id="option">
-    <div class="option"><span class="key"></span><span class="name"></span><span class="percent"></span><div class="share"></div></div>
+    <div class="option"><span class="number"></span><span class="name"></span></div>
 </template>
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
 const hud = byId("hud");
 const effects = byId("effects");
-const options = byId("options");
+const options = byId("vote");
 let lastFrame = 0;
 let lastRound = null;
 let previousProgress = 0;
@@ -215,7 +174,11 @@ let scale = 1;
 
 function resize() {
     // Match the in-game 1080p reference coordinates and keep the panel within the canvas.
-    const factor = Math.min(innerHeight / 1080 * scale, innerWidth / 1070, innerHeight / 620);
+    const unit = innerHeight / 1080;
+    const factor = Math.min(unit * scale, innerWidth / 1070, innerHeight / 620);
+    if (factor <= 0) return;
+    // Cancel the panel transform for vote numbers, including any canvas size limit.
+    hud.style.setProperty("--digit-unit", unit / factor + "px");
     hud.style.transform = "scale(" + factor + ")";
     hud.style.width = innerWidth / factor + "px";
     hud.style.height = innerHeight / factor + "px";
@@ -226,47 +189,32 @@ function fitLabels() {
     for (const label of options.querySelectorAll(".name")) {
         label.style.fontSize = "";
         if (label.scrollWidth > label.clientWidth && label.clientWidth) {
-            label.style.fontSize = Math.floor(20 * label.clientWidth / label.scrollWidth) + "px";
+            const size = parseFloat(getComputedStyle(label).fontSize);
+            label.style.fontSize = Math.floor(size * label.clientWidth / label.scrollWidth) + "px";
         }
     }
 }
 document.fonts.addEventListener("loadingdone", fitLabels);
 
-function renderVote(vote, en) {
-    byId("vote").hidden = !vote;
-    if (!vote) {
+function renderVote(vote) {
+    if (!vote || !vote.options.length) {
+        options.hidden = true;
         lastRound = null;
         return;
     }
-    if (vote.round !== lastRound) {
-        lastRound = vote.round;
-        byId("heading").textContent = en ? "Vote" : "Abstimmung";
-        options.replaceChildren();
-        for (const option of vote.options) {
-            const row = byId("option").content.firstElementChild.cloneNode(true);
-            row.style.animationDelay = (options.childElementCount * 80) + "ms";
-            row.querySelector(".key").textContent = option.number;
-            row.querySelector(".name").textContent = option.name;
-            options.append(row);
-        }
-        fitLabels();
-        const numbers = vote.options.map(o => o.number).join(", ").replace(/, (\d+)$/, en ? " or $1" : " oder $1");
-        byId("hint").textContent = en ? "Type " + numbers + " in chat" : "Schreibe " + numbers + " in den Chat";
+    options.hidden = false;
+    options.classList.toggle("right", !!vote.right);
+    if (vote.round === lastRound) return;
+    lastRound = vote.round;
+    options.replaceChildren();
+    for (const option of vote.options) {
+        const row = byId("option").content.firstElementChild.cloneNode(true);
+        row.style.animationDelay = (options.childElementCount * 40) + "ms";
+        row.querySelector(".number").textContent = option.number + ":";
+        row.querySelector(".name").textContent = option.name;
+        options.append(row);
     }
-    const units = en ? ["vote", "votes"] : ["Stimme", "Stimmen"];
-    byId("count").textContent = vote.total + " " + units[vote.total === 1 ? 0 : 1];
-    const max = Math.max(...vote.options.map(o => o.votes));
-    vote.options.forEach((option, i) => {
-        const row = options.children[i];
-        const share = vote.total ? option.votes / vote.total : 0;
-        row.classList.toggle("leader", max > 0 && option.votes === max);
-        row.querySelector(".percent").textContent = Math.round(share * 100) + "%";
-        row.style.setProperty("--fraction", share);
-    });
-    const status = byId("status");
-    status.className = vote.link;
-    status.textContent = vote.link === "connected" ? "Twitch" : vote.link === "retrying"
-        ? (en ? "Twitch disconnected" : "Twitch getrennt") : (en ? "Connecting …" : "Verbinde …");
+    fitLabels();
 }
 
 function renderEffects(entries) {
@@ -307,7 +255,7 @@ function render(frame) {
     byId("paused").hidden = !frame.paused;
     byId("paused").textContent = en ? "Chaos paused" : "Chaos pausiert";
     renderEffects(frame.entries);
-    renderVote(frame.vote, en);
+    renderVote(frame.vote);
     lastFrame = frame.timestamp;
 }
 

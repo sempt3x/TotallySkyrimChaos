@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Effects/Effect.h"
+#include "EffectTimer.h"
 #include "HUDTypes.h"
 
 namespace Chaos
@@ -28,6 +29,7 @@ namespace Chaos
 			std::uint64_t serial;
 			float         total;
 			float         remaining;
+			bool          suspended{ false };
 		};
 
 		// One Twitch vote: the options chat can choose from until the timer runs out.
@@ -35,6 +37,7 @@ namespace Chaos
 		{
 			std::uint64_t        id{ 0 };
 			std::vector<Effect*> options;  // nullptr = "random effect" option
+			std::vector<int>     numbers;  // fixed for the whole round
 			bool                 open{ false };
 		};
 
@@ -62,6 +65,7 @@ namespace Chaos
 		[[nodiscard]] bool    AllowedInScene(const Effect* a_effect) const;
 		[[nodiscard]] bool    IsActive(const Effect* a_effect) const;
 		[[nodiscard]] bool    IsGroupActive(std::string_view a_group) const;
+		[[nodiscard]] bool    HasConflict(const EffectInfo& a_info) const;
 		[[nodiscard]] float   DurationOf(const Effect* a_effect) const;
 		[[nodiscard]] Effect* FindEffect(std::string_view a_id) const;
 
@@ -75,7 +79,7 @@ namespace Chaos
 		std::vector<std::pair<std::string, SaveData>>       _pendingRestore;  // from the co-save, undone after the loading screen
 		float                                               _restoreWait{ 0.0f };
 		std::optional<std::chrono::steady_clock::time_point> _lastUpdate;
-		float                                               _timer{ 0.0f };
+		EffectTimer                                         _timer;
 		bool                                                _enabled{ true };
 		bool                                                _gameLoaded{ false };
 		bool                                                _lastInWorld{ false };

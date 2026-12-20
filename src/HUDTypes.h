@@ -21,22 +21,6 @@ namespace Chaos
 	{
 		int         number{ 0 };  // what chat has to type
 		std::string name;
-		int         votes{ 0 };
-	};
-
-	enum class HUDLink : std::uint8_t
-	{
-		kConnecting,
-		kConnected,
-		kRetrying,
-	};
-
-	enum class HUDAuth : std::uint8_t
-	{
-		kNone,     // chat messages off: no login line
-		kBusy,     // checking / waiting for the browser login
-		kOk,       // signed in
-		kProblem,  // signed out, expired, client ID missing
 	};
 
 	struct HUDVote
@@ -44,14 +28,9 @@ namespace Chaos
 		bool                       shown{ false };
 		std::uint64_t              round{ 0 };  // changes with every new set of options
 		std::vector<HUDVoteOption> options;
-		int                        totalVotes{ 0 };
-		bool                       proportional{ false };
-		HUDLink                    link{ HUDLink::kConnecting };
-		std::string                channel;
-		int                        retryIn{ 0 };
-		HUDAuth                    auth{ HUDAuth::kNone };
-		std::string                authText;  // in the HUD language, ready to draw
 	};
+
+	enum class ScreenEffect { kNone, kBlack, kWhite, kLoading };
 
 	struct HUDSnapshot
 	{
@@ -64,8 +43,12 @@ namespace Chaos
 		std::uint64_t         triggerCount{ 0 };      // increments on every new effect (HUD flash)
 		std::vector<HUDEntry> entries;                // newest first
 		HUDVote               vote;
+		ScreenEffect          screen{ ScreenEffect::kNone };
+		float                 screenProgress{ 0.0f };
 
 		[[nodiscard]] bool InGame() const { return visible && !streamerMode; }
 		[[nodiscard]] bool InStream() const { return visible && streamerMode; }
+		// A blindfold is part of gameplay even when the voting UI is only shown in OBS.
+		[[nodiscard]] bool DrawGameFrame() const { return InGame() || (visible && screen != ScreenEffect::kNone); }
 	};
 }

@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Lang.h"
 
+#include <array>
 #include <imgui.h>
 
 namespace Chaos
@@ -24,7 +25,6 @@ namespace Chaos
 		constexpr Color kGrey{ 192.0f, 190.0f, 184.0f };
 		constexpr Color kDim{ 112.0f, 110.0f, 106.0f };
 		constexpr Color kBlack{ 0.0f, 0.0f, 0.0f };
-		constexpr Color kRed{ 214.0f, 92.0f, 76.0f };  // Skyrim's health red, for problems
 
 		Color Accent()
 		{
@@ -245,21 +245,11 @@ namespace Chaos
 			a_drawList->AddLine({ a_right, a_cy }, { a_right + spike, a_cy }, spikeColor, line);
 		}
 
-		// A key like in Skyrim's button hints: dark rounded square, thin frame, the label inside.
-		void KeyIcon(ImDrawList* a_drawList, ImFont* a_font, ImVec2 a_center, float a_size, std::string_view a_label,
-			Color a_frame, float a_alpha, float a_scale)
+		// Use the same scale as ImGui when a fractional size uses a rounded font atlas entry.
+		float FontAscent(ImFont* a_font, float a_size)
 		{
-			const float  half = a_size * 0.5f;
-			const float  rounding = 3.0f * a_scale;
-			const ImVec2 min{ a_center.x - half, a_center.y - half };
-			const ImVec2 max{ a_center.x + half, a_center.y + half };
-			a_drawList->AddRectFilled(min, max, Col(kBlack, 0.70f * a_alpha), rounding);
-			a_drawList->AddRect(min, max, Col(a_frame, 0.90f * a_alpha), rounding, 0, std::max(1.0f, 1.2f * a_scale));
-
-			const float labelSize = a_size * 0.70f;
-			const auto  extent = a_font->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, a_label.data(), a_label.data() + a_label.size());
-			a_drawList->AddText(a_font, labelSize, { a_center.x - extent.x * 0.5f, a_center.y - extent.y * 0.5f },
-				Col(a_frame, a_alpha), a_label.data(), a_label.data() + a_label.size());
+			const auto* baked = a_font->GetFontBaked(a_size);
+			return std::round(baked->Ascent * (a_size / baked->Size));
 		}
 
 		std::string PathToUtf8(const std::filesystem::path& a_path)
@@ -282,7 +272,8 @@ namespace Chaos
 			return io.Fonts->AddFontFromFileTTF(PathToUtf8(a_path).c_str(), 32.0f);
 		};
 
-		// sFontFile: the player's own font for everything (a relative path starts at Data/SKSE/Plugins)
+		// Vote options use a dedicated bold face even with a custom text font.
+		const auto fonts = plugins / "TotallySkyrimChaos" / "Fonts";
 		if (const auto& custom = Config::Get().fontFile; !custom.empty()) {
 			auto path = std::filesystem::path(reinterpret_cast<const char8_t*>(custom.c_str()));
 			if (path.is_relative()) {
@@ -290,6 +281,7 @@ namespace Chaos
 			}
 			if ((_font = load(path))) {
 				_fontHeader = _font;
+				_fontEffect = _font;
 				logger::info("HUD font: {}", PathToUtf8(path));
 			} else {
 				logger::warn("Font '{}' not found, using the mod's own font", custom);
@@ -298,9 +290,9 @@ namespace Chaos
 
 		// the mod's own font: Barlow Condensed (SIL Open Font License), close to Skyrim's Futura Condensed
 		if (!_font) {
-			const auto fonts = plugins / "TotallySkyrimChaos" / "Fonts";
 			_font = load(fonts / "BarlowCondensed-Regular.ttf");
 			_fontHeader = load(fonts / "BarlowCondensed-Medium.ttf");
+			_fontEffect = load(fonts / "BarlowSemiCondensed-ExtraBold.ttf");
 			if (_font) {
 				logger::info("HUD font: Barlow Condensed ({})", PathToUtf8(fonts));
 			}
@@ -316,6 +308,13 @@ namespace Chaos
 		if (!_fontHeader) {
 			_fontHeader = _font;
 		}
+		_fontVote = load(fonts / "BarlowCondensed-Bold.ttf");
+		if (!_fontVote) {
+			_fontVote = _fontHeader;
+		}
+		if (!_fontEffect) {
+			_fontEffect = _fontVote;
+		}
 	}
 
 	void HUD::Hide()
@@ -330,6 +329,29 @@ namespace Chaos
 	void HUD::Draw(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_height, float a_delta)
 	{
 		_time += a_delta;
+		if (a_snapshot.screen != ScreenEffect::kNone && a_snapshot.visible) {
+			const float p = Clamp01(a_snapshot.screenProgress);
+			const float fade = std::min({ 1.0f, p * 12.0f, (1.0f - p) * 10.0f });
+			const bool white = a_snapshot.screen == ScreenEffect::kWhite;
+			a_drawList->AddRectFilled({ 0, 0 }, { a_width, a_height }, Col(white ? kWhite : kBlack, fade));
+			if (_fontHeader && a_snapshot.screen == ScreenEffect::kLoading) {
+				const float s = std::min(a_height / 1080.0f, a_width / 1000.0f);
+				const float cx = a_width * 0.5f;
+				const float cy = a_height * 0.48f;
+				for (int i = 0; i < 12; ++i) {
+					const float angle = (i / 6.0f - 0.5f) * std::numbers::pi_v<float>;
+					const float pulse = 0.55f + 0.45f * std::cos(angle - _time * 4.0f);
+					Diamond(a_drawList, { cx + 55 * s * std::cos(angle), cy + 55 * s * std::sin(angle) },
+						(4.0f + 4.0f * pulse) * s, Col(kWhite, fade * pulse));
+				}
+				const auto label = Tr("LADEN …", "LOADING …");
+				const float width = SpacedTextWidth(_fontHeader, 28 * s, label, 5 * s);
+				DrawSpacedText(a_drawList, _fontHeader, 28 * s, { cx - width / 2, cy + 96 * s },
+					Col(kText, fade), fade, label, 5 * s, s);
+				DrawMeter(a_drawList, cx - 250 * s, cx + 250 * s, cy + 160 * s, 9 * s,
+					cx - 250 * s, cx + (500 * p - 250) * s, Accent(), fade, s);
+			}
+		}
 		if (!_font || !a_snapshot.InGame()) {
 			Hide();
 			return;
@@ -352,11 +374,13 @@ namespace Chaos
 		if (!a_snapshot.chaosEnabled) {
 			DrawPausedBanner(a_drawList, a_width, scale);
 		}
+		const VoteLayout layout{ a_width, a_height, config.uiScale, config.votePanelRight };
 		if (config.showEffectList) {
-			DrawEntries(a_drawList, a_snapshot, a_width, scale, a_delta);
+			const float offset = layout.EffectOffset(a_snapshot.vote.shown ? a_snapshot.vote.options.size() : 0);
+			DrawEntries(a_drawList, a_snapshot, a_width, scale, a_delta, offset);
 		}
 		if (a_snapshot.vote.shown) {
-			DrawVotePanel(a_drawList, a_snapshot, scale, a_delta);
+			DrawVotePanel(a_drawList, a_snapshot, layout, a_delta);
 		} else {
 			_voteRound = 0;
 		}
@@ -436,190 +460,42 @@ namespace Chaos
 		}
 	}
 
-	void HUD::DrawVotePanel(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_scale, float a_delta)
+	void HUD::DrawVotePanel(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, const VoteLayout& a_layout, float a_delta)
 	{
 		const auto& vote = a_snapshot.vote;
-		if (vote.options.empty()) {
-			return;
-		}
 		if (vote.round != _voteRound) {
 			_voteRound = vote.round;
 			_voteAge = 0.0f;
-			_voteShare.fill(0.0f);
 		}
 		_voteAge += a_delta;
 
-		const Color accent = Accent();
-		const float dim = a_snapshot.gamePaused ? 0.8f : 1.0f;
-		const float s = a_scale;
+		const float s = a_layout.scale;
+		const float padding = 14.0f * s;
+		const float gap = 7.0f * s;
+		const float spacing = 0.4f * s;
+		const float digitAscent = FontAscent(_fontVote, a_layout.digitSize);
+		const float lineSize = std::max(a_layout.digitSize, a_layout.nameSize);
+		const float baselineOffset = (a_layout.rowHeight - lineSize) * 0.5f + FontAscent(_fontVote, lineSize);
 
-		// left side, below the area where Skyrim shows quest and item notifications
-		const float panelX = 40.0f * s;
-		const float panelY = 215.0f * s;
-		const float panelW = 430.0f * s;
-		const float headerSize = 20.0f * s;
-		const float rowH = 40.0f * s;
-		const float rowGap = 4.0f * s;
-		const float statusSize = 14.0f * s;
-		const bool  showAuth = vote.auth != HUDAuth::kNone && !vote.authText.empty();
-		const auto  count = std::min(vote.options.size(), _voteShare.size());
-
-		// footer texts: how to vote (left) and the connection state (right, on the same line if both fit)
-		std::string numbers;
-		for (std::size_t i = 0; i < count; ++i) {
-			const bool last = i + 1 == count;
-			numbers += std::format("{}{}", i == 0 ? "" : (last ? std::string(Tr(" oder ", " or ")) : ", "s), vote.options[i].number);
-		}
-		const auto  hint = ToUpper(TrFormat("Schreibe {} in den Chat", "Type {} in chat", numbers));
-		const float hintSize = 16.0f * s;
-		const float hintSpacing = 1.5f * s;
-
-		Color       statusColor = kGrey;
-		Color       markColor = kGrey;
-		float       statusAlpha = 0.9f;
-		std::string status;
-		switch (vote.link) {
-		case HUDLink::kConnected:
-			markColor = accent;
-			status = std::format("Twitch · #{}", vote.channel);
-			break;
-		case HUDLink::kRetrying:
-			statusColor = kRed;
-			markColor = kRed;
-			status = TrFormat("Keine Verbindung zu Twitch · neuer Versuch in {} s", "No connection to Twitch · retrying in {} s", vote.retryIn);
-			break;
-		case HUDLink::kConnecting:
-		default:
-			statusAlpha = 0.5f + 0.4f * (0.5f + 0.5f * std::sin(_time * 5.0f));
-			status = Tr("Verbinde mit Twitch …", "Connecting to Twitch …");
-			break;
-		}
-		status = ToUpper(status);
-		const float statusSpacing = 1.4f * s;
-		const float statusMarkW = 16.0f * s;  // diamond + gap before the text
-		const float statusWidth = statusMarkW + SpacedTextWidth(_font, statusSize, status, statusSpacing);
-		const float hintWidth = SpacedTextWidth(_font, hintSize, hint, hintSpacing);
-		const bool  footerOneLine = hintWidth + 24.0f * s + statusWidth <= panelW;
-
-		const float lineY = panelY + headerSize + 9.0f * s;
-		const float listTop = lineY + 12.0f * s;
-		const float footerTop = listTop + static_cast<float>(count) * (rowH + rowGap) + 4.0f * s;
-		const float footerBottom = footerOneLine ? footerTop + hintSize : footerTop + 26.0f * s + statusSize;
-		const float panelBottom = footerBottom + (showAuth ? 10.0f * s + statusSize : 0.0f);
-
-		const float headerAlpha = EaseOutCubic(_voteAge / 0.3f) * dim;
-
-		// black backdrop like Skyrim's item lists: dark behind the text, fading out to the right after it
-		const float backdropTop = panelY - 24.0f * s;
-		const float backdropBottom = panelBottom + 18.0f * s;
-		const float solidRight = panelX + panelW * 0.75f;
-		SoftPanel(a_drawList, 0.0f, solidRight, backdropTop, backdropBottom, 0.74f * headerAlpha, 0.64f * headerAlpha, 24.0f * s);
-		SoftPanel(a_drawList, solidRight, panelX + panelW + 150.0f * s, backdropTop, backdropBottom, 0.64f * headerAlpha, 0.0f, 24.0f * s);
-
-		// --- header -----------------------------------------------------------
-		const auto header = ToUpper(Tr("Abstimmung", "Vote"));
-		DrawSpacedText(a_drawList, _fontHeader, headerSize, { panelX, panelY }, Col(kWhite, headerAlpha), headerAlpha, header, 3.5f * s, 1.0f * s);
-
-		const auto votesText = ToUpper(vote.totalVotes == 1 ? std::string(Tr("1 Stimme", "1 vote")) :
-		                                                      TrFormat("{} Stimmen", "{} votes", vote.totalVotes));
-		const float votesSize = 15.0f * s;
-		const float votesWidth = SpacedTextWidth(_font, votesSize, votesText, 1.5f * s);
-		DrawSpacedText(a_drawList, _font, votesSize, { panelX + panelW - votesWidth, panelY + (headerSize - votesSize) * 0.6f },
-			Col(kGrey, headerAlpha), headerAlpha, votesText, 1.5f * s, 1.0f * s);
-
-		FadeLineFrom(a_drawList, panelX, panelX + panelW + 40.0f * s, lineY, std::max(1.0f, 1.2f * s), kText, 0.65f * headerAlpha);
-		Diamond(a_drawList, { panelX, lineY }, 3.0f * s, Col(kText, 0.9f * headerAlpha));
-
-		// --- options ----------------------------------------------------------
-		int maxVotes = 0;
-		for (const auto& option : vote.options) {
-			maxVotes = std::max(maxVotes, option.votes);
-		}
-
-		float y = listTop;
-		for (std::size_t i = 0; i < count; ++i) {
+		for (std::size_t i = 0; i < vote.options.size(); ++i) {
 			const auto& option = vote.options[i];
-			const float appear = EaseOutCubic((_voteAge - 0.08f * static_cast<float>(i)) / 0.35f);
-			const float alpha = appear * dim;
-			const float x = panelX - (1.0f - appear) * 60.0f * s;
+			const float alpha = EaseOutCubic((_voteAge - 0.04f * static_cast<float>(i)) / 0.18f) * (a_snapshot.gamePaused ? 0.8f : 1.0f);
+			const auto  number = std::format("{}:", option.number);
+			const float digitWidth = SpacedTextWidth(_fontVote, a_layout.digitSize, number, 0.0f);
+			const float width = SpacedTextWidth(_fontVote, a_layout.nameSize, option.name, spacing);
+			const float fit = width > 440.0f * s ? 440.0f * s / width : 1.0f;
+			const float size = a_layout.nameSize * fit;
+			const float rowWidth = padding * 2.0f + digitWidth + gap + width * fit;
+			const float x = a_layout.Left(rowWidth);
+			const float y = a_layout.RowTop(i);
+			const float baseline = std::round(y + baselineOffset);
+			const ImU32 color = Col(kWhite, alpha);
 
-			const float share = vote.totalVotes > 0 ? static_cast<float>(option.votes) / static_cast<float>(vote.totalVotes) : 0.0f;
-			_voteShare[i] += (share - _voteShare[i]) * std::min(1.0f, a_delta * 8.0f);
-			const bool leader = option.votes > 0 && option.votes == maxVotes;
-
-			// the leading option looks like the selected entry of a Skyrim list
-			if (leader) {
-				HGradient(a_drawList, x - 14.0f * s, x + panelW + 30.0f * s, y, y + rowH, kWhite, 0.15f * alpha, 0.0f);
-				FadeLineFrom(a_drawList, x - 14.0f * s, x + panelW + 30.0f * s, y, std::max(1.0f, s), kWhite, 0.45f * alpha);
-				FadeLineFrom(a_drawList, x - 14.0f * s, x + panelW + 30.0f * s, y + rowH, std::max(1.0f, s), kWhite, 0.45f * alpha);
-			}
-
-			const Color textColor = leader ? kWhite : kGrey;
-			KeyIcon(a_drawList, _fontHeader, { x + 13.0f * s, y + rowH * 0.5f - 1.0f * s }, 26.0f * s, std::to_string(option.number),
-				leader ? kWhite : kGrey, alpha, s);
-
-			// percentage on the right
-			const auto  percent = std::format("{}%", static_cast<int>(std::lround(share * 100.0f)));
-			const float percentSize = 18.0f * s;
-			const float percentWidth = SpacedTextWidth(_font, percentSize, percent, 1.0f * s);
-			const float percentX = x + panelW - percentWidth;
-			DrawSpacedText(a_drawList, _font, percentSize, { percentX, y + 7.0f * s }, Col(textColor, alpha), alpha, percent, 1.0f * s, 1.0f * s);
-
-			// effect name, shrunk to fit between key and percentage
-			const auto  name = ToUpper(option.name);
-			const float nameX = x + 40.0f * s;
-			const float available = percentX - nameX - 12.0f * s;
-			float       size = 20.0f * s;
-			const float width = SpacedTextWidth(_font, size, name, 1.2f * s);
-			if (width > available && width > 0.0f) {
-				size = std::max(12.0f * s, size * available / width);
-			}
-			DrawSpacedText(a_drawList, _font, size, { nameX, y + 6.0f * s + (20.0f * s - size) * 0.5f }, Col(textColor, alpha), alpha, name, 1.2f * s, 1.1f * s);
-
-			// vote share as a thin bar under the name
-			const float barY = y + rowH - 8.0f * s;
-			const float barH = std::max(2.0f, 3.0f * s);
-			const float barRight = x + panelW;
-			a_drawList->AddRectFilled({ nameX, barY }, { barRight, barY + barH }, Col(kWhite, 0.10f * alpha));
-			if (_voteShare[i] > 0.002f) {
-				const float fillRight = nameX + (barRight - nameX) * Clamp01(_voteShare[i]);
-				a_drawList->AddRectFilled({ nameX, barY }, { fillRight, barY + barH }, Col(leader ? accent : kGrey, (leader ? 0.95f : 0.6f) * alpha));
-			}
-
-			y += rowH + rowGap;
-		}
-
-		// --- footer: how to vote + connection state -------------------------------
-		const float footerAlpha = headerAlpha;
-		DrawSpacedText(a_drawList, _font, hintSize, { panelX, footerTop }, Col(kText, 0.9f * footerAlpha), footerAlpha, hint, hintSpacing, 1.0f * s);
-
-		// same line, right-aligned like the vote count in the header; below the hint if it does not fit
-		const float statusX = footerOneLine ? panelX + panelW - statusWidth : panelX;
-		const float statusY = footerOneLine ? footerTop + (hintSize - statusSize) * 0.6f : footerTop + 26.0f * s;
-		Diamond(a_drawList, { statusX + 5.0f * s, statusY + statusSize * 0.55f }, 4.0f * s, Col(markColor, statusAlpha * footerAlpha));
-		DrawSpacedText(a_drawList, _font, statusSize, { statusX + statusMarkW, statusY }, Col(statusColor, statusAlpha * footerAlpha),
-			footerAlpha, status, statusSpacing, 1.0f * s);
-
-		// Twitch login for chat messages (only when enabled)
-		if (showAuth) {
-			y = footerBottom + 10.0f * s;
-			Color authColor = kGrey;
-			float authAlpha = 0.8f;
-			switch (vote.auth) {
-			case HUDAuth::kBusy:
-				authColor = kText;
-				authAlpha = 0.5f + 0.4f * (0.5f + 0.5f * std::sin(_time * 4.0f));
-				break;
-			case HUDAuth::kProblem:
-				authColor = kRed;
-				authAlpha = 0.95f;
-				break;
-			default:
-				break;
-			}
-			Diamond(a_drawList, { panelX + 5.0f * s, y + statusSize * 0.55f }, 4.0f * s, Col(vote.auth == HUDAuth::kOk ? accent : authColor, authAlpha * footerAlpha));
-			DrawSpacedText(a_drawList, _font, statusSize, { panelX + 16.0f * s, y }, Col(authColor, authAlpha * footerAlpha),
-				footerAlpha, ToUpper(vote.authText), 1.4f * s, 1.0f * s);
+			a_drawList->AddRectFilled({ x, y }, { x + rowWidth, y + a_layout.rowHeight }, Col(kBlack, 0.64f * alpha));
+			DrawSpacedText(a_drawList, _fontVote, a_layout.digitSize, { x + padding, baseline - digitAscent },
+				color, alpha, number, 0.0f, 1.0f * a_layout.unit);
+			DrawSpacedText(a_drawList, _fontVote, size, { x + padding + digitWidth + gap, baseline - FontAscent(_fontVote, size) },
+				color, alpha, option.name, spacing * fit, 1.0f * s);
 		}
 	}
 
@@ -651,17 +527,20 @@ namespace Chaos
 		std::erase_if(_visuals, [](const Visual& v) { return v.fadeOut >= kFadeOutTime; });
 	}
 
-	void HUD::DrawEntries(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_scale, float a_delta)
+	void HUD::DrawEntries(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_scale, float a_delta, float a_offset)
 	{
 		SyncVisuals(a_snapshot, a_delta);
 
 		const float s = a_scale;
-		const float fontSize = 24.0f * s;
-		const float spacing = 1.5f * s;
+		const float fontSize = 34.0f * s;
+		const float spacing = 0.5f * s;
 		const float rightX = a_width - 46.0f * s;
-		const float startY = 48.0f * s;
-		const float rowHeight = fontSize + 30.0f * s;
-		const float meterHeight = std::max(5.0f, 7.0f * s);
+		// At high zoom, keep long names clear of the screen edge and any votes on the left.
+		const float leftLimit = a_snapshot.vote.shown && !Config::Get().votePanelRight ? a_width * 0.5f : 0.0f;
+		const float maxWidth = std::max(1.0f, rightX - leftLimit - 16.0f * s);
+		const float startY = 41.0f * s;
+		const float meterHeight = std::max(6.0f, 12.0f * s);
+		const float rowHeight = fontSize + 22.0f * s + meterHeight;
 		const Color accent = Accent();
 
 		for (std::size_t i = 0; i < _visuals.size(); ++i) {
@@ -678,40 +557,42 @@ namespace Chaos
 			const float slide = (1.0f - appear) * 90.0f * s + leaving * 60.0f * s;
 			const float fresh = 1.0f - Clamp01((visual.age - 0.3f) / 1.4f);  // 1 right after the start
 
-			const auto  text = ToUpper(visual.entry.name);
-			const float textWidth = SpacedTextWidth(_font, fontSize, text, spacing);
-			const float barWidth = std::max(textWidth, 170.0f * s);
-			const float x = rightX - textWidth + slide;
-			const float y = visual.y;
-
-			// soft dark band behind the entry, fading out to the left (like the backdrop of Skyrim's compass)
-			const float bandLeft = rightX - barWidth - 80.0f * s + slide;
-			const float bandTop = y - 7.0f * s;
-			const float bandBottom = y + fontSize + 24.0f * s;
-			SoftPanel(a_drawList, bandLeft, a_width, bandTop, bandBottom, 0.0f, 0.45f * alpha, 10.0f * s);
-			if (fresh > 0.0f) {
-				// a new effect lights up like the selected entry of a Skyrim list, then settles
-				HGradient(a_drawList, bandLeft, a_width, bandTop + 3.0f * s, bandBottom - 3.0f * s, kWhite, 0.0f, 0.16f * fresh * alpha);
-			}
-
-			DrawSpacedText(a_drawList, _font, fontSize, { x, y }, Col(Mix(kText, kWhite, fresh), alpha), alpha, text, spacing, 1.3f * s);
-
+			const auto& text = visual.entry.name;
+			const float textWidth = SpacedTextWidth(_fontEffect, fontSize, text, spacing);
+			const float fit = textWidth > maxWidth ? maxWidth / textWidth : 1.0f;
+			const float barWidth = std::min(maxWidth, std::max(textWidth, 220.0f * s));
+			const float x = rightX - textWidth * fit + slide;
+			const float bandTop = visual.y + a_offset;
+			const float bandBottom = bandTop + rowHeight;
+			const float textY = bandTop + 5.0f * s + fontSize * (1.0f - fit) * 0.5f;
 			const float barLeft = rightX - barWidth + slide;
 			const float barRight = rightX + slide;
-			const float barY = y + fontSize + 10.0f * s;
+			const float barY = bandBottom - 8.0f * s - meterHeight * 0.5f;
+
+			// Fade only outside the label so even the first word stays readable over snow.
+			const float bandLeft = barLeft - 80.0f * s;
+			SoftPanel(a_drawList, bandLeft, barLeft, bandTop, bandBottom, 0.0f, 0.62f * alpha, 8.0f * s);
+			SoftPanel(a_drawList, barLeft, a_width, bandTop, bandBottom, 0.62f * alpha, 0.70f * alpha, 8.0f * s);
+			if (fresh > 0.0f) {
+				// a new effect lights up like the selected entry of a Skyrim list, then settles
+				HGradient(a_drawList, bandLeft, a_width, bandTop + 3.0f * s, bandBottom - 3.0f * s, kWhite, 0.0f, 0.08f * fresh * alpha);
+			}
+
+			DrawSpacedText(a_drawList, _fontEffect, fontSize * fit, { x, textY }, Col(kWhite, alpha), alpha,
+				text, spacing * fit, std::max(1.0f, 1.3f * s * fit));
 
 			if (visual.entry.timed) {
 				// remaining time: the meter shrinks toward its middle, like Skyrim's health bar
 				const float fraction = Clamp01(visual.entry.remaining / std::max(0.01f, visual.entry.total));
 				const float middle = (barLeft + barRight) * 0.5f;
 				const float half = (barRight - barLeft) * 0.5f * fraction;
-				DrawMeter(a_drawList, barLeft, barRight, barY, meterHeight, middle - half, middle + half, accent, alpha, s, 0.5f);
+				DrawMeter(a_drawList, barLeft, barRight, barY, meterHeight, middle - half, middle + half, accent, alpha, s, 0.65f);
 			} else {
 				// instant effects: a separator that fades while the entry is shown
 				const float life = Clamp01(visual.entry.remaining / std::max(0.01f, visual.entry.total));
 				const float lineAlpha = alpha * (0.25f + 0.6f * life);
-				FadeLine(a_drawList, barLeft, barRight, barY, std::max(1.0f, 1.2f * s), kText, lineAlpha);
-				Diamond(a_drawList, { (barLeft + barRight) * 0.5f, barY }, 3.0f * s, Col(kText, lineAlpha));
+				FadeLine(a_drawList, barLeft, barRight, barY, std::max(1.0f, 2.0f * s), kText, lineAlpha);
+				Diamond(a_drawList, { (barLeft + barRight) * 0.5f, barY }, 4.0f * s, Col(kText, lineAlpha));
 			}
 
 			if (fresh > 0.0f) {

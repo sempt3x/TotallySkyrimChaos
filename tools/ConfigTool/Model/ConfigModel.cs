@@ -49,6 +49,12 @@ namespace ChaosConfig.Model
 					EffectDuration.Short => $"{_owner.ShortDuration.ToString("0", Loc.Culture)} s",
 					_ => $"{Info.FixedSeconds.ToString("0", Loc.Culture)} s",
 				};
+				if (Info.Id == "kill_all_npcs" || Info.Id == "one_punch") {
+					return Loc.T("Effects.QuestRisk") + " · " + duration + " · " + Info.Id;
+				}
+				if (Info.Id == "clear_inventory") {
+					return Loc.T("Effects.InventoryLoss") + " · " + Info.Id;
+				}
 				return duration + " · " + Info.Id;
 			}
 		}
@@ -262,6 +268,8 @@ namespace ChaosConfig.Model
 		public bool ShowTimerBar { get => Get(true); set => Set(value); }
 		public bool ShowEffectList { get => Get(true); set => Set(value); }
 		public bool ShowVotePanel { get => Get(true); set => Set(value); }
+		public bool VotePanelRight { get => Get(false); set => Set(value); }
+		public bool VotePanelLeft { get => !VotePanelRight; set { if (value) VotePanelRight = false; } }
 		public const string DefaultAccent = "E8E3D6";  // the white of Skyrim's menus (src/Config.h kDefaultAccent)
 		public string AccentColor { get => Get(DefaultAccent); set => Set((value ?? "").Trim()); }
 
@@ -306,6 +314,9 @@ namespace ChaosConfig.Model
 		public void SetAllEffects(bool a_enabled)
 		{
 			foreach (var effect in AllEffects) {
+				if (a_enabled && effect.Known && effect.Info.DefaultWeight == 0) {
+					continue;
+				}
 				effect.Enabled = a_enabled;
 			}
 		}
@@ -354,6 +365,9 @@ namespace ChaosConfig.Model
 				break;
 			case nameof(StreamerMode):
 				Raise(nameof(InGameMode));
+				break;
+			case nameof(VotePanelRight):
+				Raise(nameof(VotePanelLeft));
 				break;
 			case nameof(ChaosInScenes):
 				Raise(nameof(SceneModePause));
@@ -456,6 +470,7 @@ namespace ChaosConfig.Model
 				ShowTimerBar = ReadBool(a_ini, "UI", "bShowTimerBar", true);
 				ShowEffectList = ReadBool(a_ini, "UI", "bShowEffectList", true);
 				ShowVotePanel = ReadBool(a_ini, "UI", "bShowVotePanel", true);
+				VotePanelRight = ReadBool(a_ini, "UI", "bVotePanelRight", false);
 				AccentColor = a_ini.Get("UI", "sAccentColor") ?? DefaultAccent;
 
 				LoadEffects(a_ini);
@@ -492,6 +507,7 @@ namespace ChaosConfig.Model
 
 			// effects of a newer plugin version that this tool does not know yet
 			var unknown = entries
+				.Where(e => !string.Equals(e.Key, "dance", StringComparison.OrdinalIgnoreCase))
 				.Where(e => !EffectCatalog.All.Any(i => string.Equals(i.Id, e.Key, StringComparison.OrdinalIgnoreCase)) && TryParseInt(e.Value, out _))
 				.Select(e => new EffectItem(this, new EffectInfo { Id = e.Key, Name = e.Key, NameEn = e.Key, Group = "MORE" }, WeightFromIni(e.Key) ?? 0, false))
 				.ToList();
@@ -556,8 +572,10 @@ namespace ChaosConfig.Model
 			WriteBool(a_ini, "UI", "bShowTimerBar", ShowTimerBar);
 			WriteBool(a_ini, "UI", "bShowEffectList", ShowEffectList);
 			WriteBool(a_ini, "UI", "bShowVotePanel", ShowVotePanel);
+			WriteBool(a_ini, "UI", "bVotePanelRight", VotePanelRight);
 			WriteString(a_ini, "UI", "sAccentColor", NormalizeColor(AccentColor) ?? DefaultAccent, StringComparison.OrdinalIgnoreCase);
 
+			a_ini.Remove("Effects", "dance");
 			foreach (var effect in AllEffects) {
 				var current = a_ini.Get("Effects", effect.Info.Id);
 				if (current == null || !TryParseInt(current, out var weight) || Math.Max(0, weight) != effect.Weight) {

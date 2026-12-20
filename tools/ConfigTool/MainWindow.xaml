@@ -453,6 +453,12 @@
                                 <c:SettingRow Title="{c:Tr Display.VotePanel}" Description="{c:Tr Display.VotePanelDesc}">
                                     <CheckBox IsChecked="{Binding Config.ShowVotePanel}" />
                                 </c:SettingRow>
+                                <c:SettingRow Title="{c:Tr Display.VotePosition}" Description="{c:Tr Display.VotePositionDesc}">
+                                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding Config.ShowVotePanel}">
+                                        <RadioButton GroupName="votePosition" Content="{c:Tr Display.VoteLeft}" IsChecked="{Binding Config.VotePanelLeft}" Margin="0,0,20,0" />
+                                        <RadioButton GroupName="votePosition" Content="{c:Tr Display.VoteRight}" IsChecked="{Binding Config.VotePanelRight}" Margin="0" />
+                                    </StackPanel>
+                                </c:SettingRow>
                             </StackPanel>
                         </HeaderedContentControl>
 

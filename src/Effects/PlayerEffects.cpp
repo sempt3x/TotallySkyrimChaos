@@ -44,12 +44,13 @@ namespace Chaos
 		{
 		public:
 			ClearInventory() :
-				Effect({ "clear_inventory", "Taschen geleert", "Empty Pockets", Duration::kInstant, 0.0f, {}, 4 })
+				Effect({ "clear_inventory", "Nackter Wahnsinn", "Stripped Bare", Duration::kInstant, 0.0f, {}, 4 })
 			{}
 
 			void Start() override
 			{
 				const auto player = Game::Player();
+				Game::RunConsoleCommand("unequipall", player);
 				auto       inventory = player->GetInventory();
 				int        removed = 0;
 				for (auto& [object, data] : inventory) {
@@ -72,7 +73,7 @@ namespace Chaos
 		{
 		public:
 			RandomTeleport() :
-				Effect({ "random_teleport", "Schnellreise ins Ungewisse", "Fast Travel to Nowhere", Duration::kInstant, 0.0f, {}, 6 })
+				Effect({ "random_teleport", "Schnellreise ins Ungewisse", "Fast Travel to Nowhere", Duration::kInstant, 0.0f, "travel", 6 })
 			{}
 
 			// Not during scenes/cutscenes (e.g. the Helgen cart): those disable the player's controls.
@@ -88,21 +89,39 @@ namespace Chaos
 		class Stumble final : public Effect
 		{
 		public:
-			Stumble() :
-				Effect({ "ragdoll_player", "Über die eigenen Füße gestolpert", "Tripped Over Your Own Feet", Duration::kInstant, 0.0f, {}, 8 })
-			{}
+			using Effect::Effect;
 
-			bool CanStart() override { return FindPushSource() != nullptr; }
+			bool CanStart() override { return Ready() && FindPushSource() != nullptr; }
 
 			void Start() override
 			{
+				_wait = 0.0f;
+				Tick(0.0f);
+			}
+
+			void Tick(float a_delta) override
+			{
+				_wait -= a_delta;
+				if (_wait > 0.0f || !Ready()) {
+					return;
+				}
+				_wait = 4.0f;
 				// PushActorAway needs a source that is not the player itself (zero push direction).
 				if (const auto source = FindPushSource()) {
-					Game::RunConsoleCommand("pushactoraway 14 6", source);
+					Game::RunConsoleCommand(IsTimed() ? "pushactoraway 14 1" : "pushactoraway 14 6", source);
 				}
 			}
 
 		private:
+			float _wait{};
+
+			static bool Ready()
+			{
+				const auto player = Game::Player();
+				return player && !player->IsInMidair() && !player->IsOnMount() && !player->IsInKillMove() &&
+				       !player->IsInRagdollState() && player->AsActorState()->GetKnockState() == RE::KNOCK_STATE_ENUM::kNormal;
+			}
+
 			static RE::TESObjectREFR* FindPushSource()
 			{
 				const auto player = Game::Player();
@@ -140,11 +159,30 @@ namespace Chaos
 			}
 		};
 
+		class BottleSupply final : public Effect
+		{
+		public:
+			BottleSupply(EffectInfo a_info, Game::Pool a_pool) : Effect(a_info), _pool(a_pool) {}
+
+			bool CanStart() override { return !Game::GetPool(_pool).empty(); }
+
+			void Start() override
+			{
+				// Pick once per activation so all five bottles stack in the inventory.
+				if (const auto bottle = Game::RandomElement(Game::GetPool(_pool))) {
+					Game::Player()->AddObjectToContainer(bottle, nullptr, 5, nullptr);
+				}
+			}
+
+		private:
+			Game::Pool _pool;
+		};
+
 		class GoldRain final : public Effect
 		{
 		public:
-			GoldRain() :
-				Effect({ "gold_rain", "1000 Septime!", "1000 Septims!", Duration::kInstant, 0.0f, {}, 8 })
+			GoldRain(const EffectInfo& a_info, int a_amount) :
+				Effect(a_info), _amount(a_amount)
 			{}
 
 			bool CanStart() override { return RE::TESForm::LookupByID<RE::TESBoundObject>(kGold) != nullptr; }
@@ -152,8 +190,11 @@ namespace Chaos
 			void Start() override
 			{
 				const auto gold = RE::TESForm::LookupByID<RE::TESBoundObject>(kGold);
-				Game::Player()->AddObjectToContainer(gold, nullptr, 1000, nullptr);
+				Game::Player()->AddObjectToContainer(gold, nullptr, _amount, nullptr);
 			}
+
+		private:
+			int _amount;
 		};
 
 		class Bankrupt final : public Effect
@@ -314,41 +355,6 @@ namespace Chaos
 			float _scale;
 		};
 
-		class Frozen final : public Effect
-		{
-		public:
-			Frozen() :
-				Effect({ "frozen", "Eingefroren", "Frozen Solid", Duration::kCustom, 8.0f, "controls", 8 })
-			{}
-
-			bool CanStart() override { return Game::AreGameplayControlsEnabled(); }
-
-			void Start() override
-			{
-				RE::ControlMap::GetSingleton()->ToggleControls(Flags(), false, false);
-				_active = true;
-			}
-
-			void Stop() override
-			{
-				if (_active) {
-					RE::ControlMap::GetSingleton()->ToggleControls(Flags(), true, false);
-					_active = false;
-				}
-			}
-
-		private:
-			static RE::ControlMap::UEFlag Flags()
-			{
-				using F = RE::ControlMap::UEFlag;
-				return static_cast<F>(
-					std::to_underlying(F::kMovement) | std::to_underlying(F::kLooking) | std::to_underlying(F::kFighting) |
-					std::to_underlying(F::kJumping) | std::to_underlying(F::kSneaking) | std::to_underlying(F::kActivate));
-			}
-
-			bool _active{ false };
-		};
-
 		class Fisheye final : public Effect
 		{
 		public:
@@ -415,9 +421,15 @@ namespace Chaos
 		a_list.push_back(std::make_unique<InstantDeath>());
 		a_list.push_back(std::make_unique<ClearInventory>());
 		a_list.push_back(std::make_unique<RandomTeleport>());
-		a_list.push_back(std::make_unique<Stumble>());
+		a_list.push_back(std::make_unique<Stumble>(EffectInfo{ "ragdoll_player", "Über die eigenen Füße gestolpert", "Tripped Over Your Own Feet", Duration::kInstant, 0.0f, "motion", 8 }));
+		a_list.push_back(std::make_unique<Stumble>(EffectInfo{ "balance", "Gleichgewicht", "Off Balance", Duration::kCustom, 20.0f, "motion", 6 }));
 		a_list.push_back(std::make_unique<DivineMercy>());
-		a_list.push_back(std::make_unique<GoldRain>());
+		a_list.push_back(std::make_unique<BottleSupply>(EffectInfo{ "healing_potions", "5 Heiltränke", "5 Healing Potions", Duration::kInstant, 0.0f, {}, 6 }, Game::Pool::kHealingPotions));
+		a_list.push_back(std::make_unique<BottleSupply>(EffectInfo{ "stamina_potions", "5 Ausdauertränke", "5 Stamina Potions", Duration::kInstant, 0.0f, {}, 6 }, Game::Pool::kStaminaPotions));
+		a_list.push_back(std::make_unique<BottleSupply>(EffectInfo{ "magicka_potions", "5 Magickatränke", "5 Magicka Potions", Duration::kInstant, 0.0f, {}, 6 }, Game::Pool::kMagickaPotions));
+		a_list.push_back(std::make_unique<BottleSupply>(EffectInfo{ "poison_bottles", "5 Giftfläschchen", "5 Poison Bottles", Duration::kInstant, 0.0f, {}, 6 }, Game::Pool::kPoisons));
+		a_list.push_back(std::make_unique<GoldRain>(EffectInfo{ "gold_rain", "1000 Septime!", "1000 Septims!", Duration::kInstant, 0.0f, {}, 8 }, 1000));
+		a_list.push_back(std::make_unique<GoldRain>(EffectInfo{ "ultimate_wealth", "Ultimativer Reichtum", "Ultimate Wealth", Duration::kInstant, 0.0f, {}, 3 }, 500000));
 		a_list.push_back(std::make_unique<Bankrupt>());
 		a_list.push_back(std::make_unique<Butterfingers>());
 
@@ -426,7 +438,6 @@ namespace Chaos
 		a_list.push_back(std::make_unique<MoonJump>());
 		a_list.push_back(std::make_unique<PlayerScale>(EffectInfo{ "giant_player", "Riesen-Drachenblut", "Giant Dragonborn", Duration::kNormal, 0.0f, "scale", 8 }, 3.0f));
 		a_list.push_back(std::make_unique<PlayerScale>(EffectInfo{ "tiny_player", "Taschenformat", "Pocket-Sized", Duration::kNormal, 0.0f, "scale", 8 }, 0.3f));
-		a_list.push_back(std::make_unique<Frozen>());
 		a_list.push_back(std::make_unique<Fisheye>());
 		a_list.push_back(std::make_unique<GodMode>());
 	}

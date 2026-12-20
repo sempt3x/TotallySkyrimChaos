@@ -28,6 +28,8 @@ namespace Chaos
 		// Effects that cannot break a scripted scene: no spawns, teleports, pushes, scale or control changes,
 		// no death. With iChaosInScenes = 1 only these run while the game has taken the player's controls.
 		constexpr std::array kSceneSafeEffects{
+			"ultimate_wealth"sv, "infinite_stamina"sv, "infinite_magicka"sv, "double_effects"sv,
+			"healing_potions"sv, "stamina_potions"sv, "magicka_potions"sv, "poison_bottles"sv,
 			"heal_player"sv, "gold_rain"sv, "bankrupt"sv, "butterfingers"sv, "clear_inventory"sv,
 			"speedrun"sv, "snail"sv, "moon_jump"sv, "fisheye"sv, "god_mode"sv,
 			"weather_random"sv, "weather_disco"sv, "slow_motion"sv, "fast_forward"sv, "no_hud"sv, "pacifist"sv, "earthquake"sv,
@@ -115,7 +117,7 @@ namespace Chaos
 			logger::info("{} effect(s) from the save will be undone after the loading screen", _pendingRestore.size());
 		}
 		_restoreWait = 0.0f;
-		_timer = 0.0f;
+		_timer.Reset(Config::Get().effectInterval);
 		_gameLoaded = true;
 	}
 
@@ -150,7 +152,7 @@ namespace Chaos
 	HUDSnapshot Controller::GetSnapshot()
 	{
 		std::lock_guard lock(_snapshotLock);
-		return _snapshot.InGame() ? _snapshot : HUDSnapshot{};
+		return _snapshot.DrawGameFrame() ? _snapshot : HUDSnapshot{};
 	}
 
 	// File I/O stays off the game and render threads. Sleep until a mode change or the next OBS update.
@@ -229,7 +231,10 @@ namespace Chaos
 		// Scenes and cutscenes (Helgen cart, scripted sequences) disable the player's controls. Our own
 		// "frozen" effect does the same, so it does not count. iChaosInScenes decides what happens there:
 		// 0 = pause (quests stay safe), 1 = only scene-safe effects, 2 = everything.
-		_inScene = inWorld && !Game::AreGameplayControlsEnabled() && !IsGroupActive("controls");
+		const bool blockedByChaos = std::ranges::any_of(_active, [](const auto& a) {
+			return !a.suspended && a.effect->Info().Occupies("controls");
+		});
+		_inScene = inWorld && !Game::AreGameplayControlsEnabled() && !blockedByChaos;
 		const bool sceneLock = _inScene && Config::Get().chaosInScenes == 0;
 
 		if (inWorld != _lastInWorld || _inScene != _lastSceneLock) {
@@ -254,25 +259,30 @@ namespace Chaos
 			Game::ProcessRemovals(delta);
 		}
 
-		if (inWorld && !gamePaused && !sceneLock && !restoring) {
+		const bool canRun = inWorld && !gamePaused && !sceneLock && !restoring;
+		if (canRun) {
 			if (triggerTest) {
 				TriggerTest();
 			} else if (triggerNow) {
-				_timer = 0.0f;
 				TriggerNext();
 			}
+		}
 
-			if (_enabled) {
-				Game::ProcessDeferred(delta);
-				TickActive(delta);
-				if (Config::Get().VotingEnabled() && !_vote.open) {
-					OpenVoteRound();
-				}
-				_timer += delta;
-				if (_timer >= Config::Get().effectInterval) {
-					_timer = 0.0f;
-					TriggerNext();
-				}
+		const bool suspend = !canRun || !_enabled;
+		for (auto& active : _active) {
+			if (active.effect->IsTimed() && active.suspended != suspend) {
+				active.suspended = suspend;
+				Guarded(active.effect, "SetSuspended", [&] { active.effect->SetSuspended(suspend); });
+			}
+		}
+		if (!suspend) {
+			Game::ProcessDeferred(delta);
+			TickActive(delta);
+			if (Config::Get().VotingEnabled() && !_vote.open) {
+				OpenVoteRound();
+			}
+			if (_timer.Advance(delta)) {
+				TriggerNext();
 			}
 		}
 
@@ -348,7 +358,7 @@ namespace Chaos
 		for (const auto& effect : _effects) {
 			const auto& info = effect->Info();
 			if (effect->weight <= 0 || effect.get() == _lastEffect || IsActive(effect.get()) || !AllowedInScene(effect.get()) ||
-				(!info.group.empty() && IsGroupActive(info.group)) ||
+				HasConflict(info) ||
 				std::ranges::find(a_exclude, effect.get()) != a_exclude.end()) {
 				continue;
 			}
@@ -392,7 +402,7 @@ namespace Chaos
 	bool Controller::IsStartable(Effect* a_effect)
 	{
 		const auto& info = a_effect->Info();
-		if (a_effect->weight <= 0 || IsActive(a_effect) || !AllowedInScene(a_effect) || (!info.group.empty() && IsGroupActive(info.group))) {
+		if (a_effect->weight <= 0 || IsActive(a_effect) || !AllowedInScene(a_effect) || HasConflict(info)) {
 			return false;
 		}
 		bool canStart = false;
@@ -402,6 +412,8 @@ namespace Chaos
 
 	void Controller::TriggerNext()
 	{
+		// Expired or skipped rounds consume any one-off interval adjustment.
+		_timer.Reset(Config::Get().effectInterval);
 		if (Config::Get().VotingEnabled()) {
 			FinishVoteRound();
 		} else {
@@ -427,7 +439,8 @@ namespace Chaos
 		for (std::size_t tries = 0; tries < _effects.size(); ++tries) {
 			const auto effect = _effects[_testIndex % _effects.size()].get();
 			++_testIndex;
-			if (IsActive(effect)) {
+			// A destructive opt-in effect must never run by accident while cycling through test effects.
+			if (IsActive(effect) || HasConflict(effect->Info()) || (effect->Info().defaultWeight == 0 && effect->weight <= 0)) {
 				continue;
 			}
 			if (!AllowedInScene(effect)) {
@@ -448,10 +461,29 @@ namespace Chaos
 
 	bool Controller::StartEffect(Effect* a_effect)
 	{
+		const auto plan = PlanActivation(a_effect->Info().duration, DurationOf(a_effect), IsGroupActive("double"));
 		if (!Guarded(a_effect, "Start", [&] { a_effect->Start(); })) {
+			if (a_effect->IsTimed()) {
+				Guarded(a_effect, "Rollback", [&] { a_effect->Stop(); });
+			}
 			return false;
 		}
-		const float duration = DurationOf(a_effect);
+		if (const auto factor = a_effect->Info().nextIntervalFactor; factor != 1.0f) {
+			// Both multipliers belong to this round, even if the player immediately skips it.
+			_timer.ScaleRemaining(factor, plan.starts);
+		} else if (plan.starts == 2) {
+			// Let the first action complete (e.g. a cell change). StopAll cancels pending repeats on load.
+			Game::RunLater(0.65f, [this, a_effect] {
+				if (AllowedInScene(a_effect) && !HasConflict(a_effect->Info())) {
+					Guarded(a_effect, "Repeat", [&] {
+						if (a_effect->CanStart()) {
+							a_effect->Start();
+						}
+					});
+				}
+			});
+		}
+		const float duration = plan.duration;
 		_active.insert(_active.begin(), ActiveEffect{ a_effect, _nextSerial++, duration, duration });
 		_lastEffect = a_effect;
 		++_triggerCount;
@@ -503,13 +535,13 @@ namespace Chaos
 		_vote.options = std::move(options);
 		const auto mode = config.randomVoteNumbers ? VoteNumberMode::kRandom :
 		                  config.alternateVoteNumbers ? VoteNumberMode::kAlternating : VoteNumberMode::kFixed;
-		const auto numbers = VoteBox::Get().Open(_vote.options.size(), kEffectChoices + config.randomEffectOption, mode, Game::Rng());
+		_vote.numbers = VoteBox::Get().Open(_vote.options.size(), kEffectChoices + config.randomEffectOption, mode, Game::Rng());
 		_vote.open = true;
 
 		std::string names;
 		for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 			const auto option = _vote.options[i];
-			names += std::format("{}{}={}", i ? ", " : "", numbers[i], option ? option->Info().id : "random"sv);
+			names += std::format("{}{}={}", i ? ", " : "", _vote.numbers[i], option ? option->Info().id : "random"sv);
 		}
 		logger::info("Vote #{}: {}", _vote.id, names);
 
@@ -517,7 +549,7 @@ namespace Chaos
 			std::string message{ Tr("Chaos-Abstimmung:", "Chaos vote:") };
 			for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 				const auto option = _vote.options[i];
-				message += std::format("{}{} = {}", i == 0 ? " " : " | ", numbers[i],
+				message += std::format("{}{} = {}", i == 0 ? " " : " | ", _vote.numbers[i],
 					option ? option->Name() : Tr("Zufälliger Effekt", "Random effect"));
 			}
 			message += Tr(" – schreibt die Zahl in den Chat!", " – type the number in chat!");
@@ -616,6 +648,7 @@ namespace Chaos
 	{
 		_vote.open = false;
 		_vote.options.clear();
+		_vote.numbers.clear();
 		VoteBox::Get().Close();
 	}
 
@@ -627,8 +660,14 @@ namespace Chaos
 	bool Controller::IsGroupActive(std::string_view a_group) const
 	{
 		return std::ranges::any_of(_active, [&](const ActiveEffect& a) {
-			return a.effect->IsTimed() && a.effect->Info().group == a_group;
+			return a.effect->IsTimed() && a.effect->Info().Occupies(a_group);
 		});
+	}
+
+	bool Controller::HasConflict(const EffectInfo& a_info) const
+	{
+		return (!a_info.group.empty() && IsGroupActive(a_info.group)) ||
+		       (!a_info.secondGroup.empty() && IsGroupActive(a_info.secondGroup));
 	}
 
 	float Controller::DurationOf(const Effect* a_effect) const
@@ -665,10 +704,16 @@ namespace Chaos
 		snapshot.published = std::chrono::system_clock::now();
 		snapshot.chaosEnabled = _enabled;
 		snapshot.gamePaused = a_gamePaused;
-		snapshot.progress = std::clamp(_timer / std::max(1.0f, Config::Get().effectInterval), 0.0f, 1.0f);
+		snapshot.progress = _timer.Progress();
 		snapshot.triggerCount = _triggerCount;
 		snapshot.entries.reserve(_active.size());
 		for (const auto& active : _active) {
+			const auto& info = active.effect->Info();
+			if (!active.suspended && !a_gamePaused && _enabled && info.Occupies("screen")) {
+				snapshot.screen = info.id == "fake_loading" ? ScreenEffect::kLoading :
+				                  info.id == "white_screen" ? ScreenEffect::kWhite : ScreenEffect::kBlack;
+				snapshot.screenProgress = 1.0f - active.remaining / active.total;
+			}
 			snapshot.entries.push_back(HUDEntry{
 				active.serial,
 				std::string(active.effect->Name()),
@@ -679,66 +724,14 @@ namespace Chaos
 
 		const auto& config = Config::Get();
 		if (config.VotingEnabled() && config.showVotePanel && _vote.open) {
-			auto&      vote = snapshot.vote;
-			const auto tally = VoteBox::Get().GetTally();
+			auto& vote = snapshot.vote;
 			vote.shown = true;
 			vote.round = _vote.id;
-			vote.totalVotes = tally.total;
-			vote.proportional = config.proportionalVoting;
 			for (std::size_t i = 0; i < _vote.options.size(); ++i) {
 				const auto option = _vote.options[i];
 				vote.options.push_back(HUDVoteOption{
-					tally.numbers[i],
-					std::string(option ? option->Name() : Tr("Zufälliger Effekt", "Random effect")),
-					i < tally.counts.size() ? tally.counts[i] : 0 });
-			}
-
-			const auto status = TwitchChat::Get().GetStatus();
-			vote.channel = status.channel;
-			vote.retryIn = status.retryIn;
-			switch (status.state) {
-			case TwitchChat::State::kConnected:
-				vote.link = HUDLink::kConnected;
-				break;
-			case TwitchChat::State::kRetrying:
-				vote.link = HUDLink::kRetrying;
-				break;
-			default:
-				vote.link = HUDLink::kConnecting;
-				break;
-			}
-
-			if (!_streamerMode && config.ChatMessagesEnabled()) {
-				const auto auth = TwitchAuth::Get().GetStatus();
-				const auto key = config.hotkeyLogin.IsBound() ? std::format("[{}]", config.hotkeyLogin.DisplayName(IsEnglish())) :
-				                                                std::string(Tr("die Login-Taste", "the login key"));
-				const auto detail = auth.detail.empty() ? std::string{} : std::format(" ({})", auth.detail);
-				switch (auth.state) {
-				case TwitchAuth::State::kMissingClientId:
-					vote.auth = HUDAuth::kProblem;
-					vote.authText = Tr("Chatnachrichten: sClientId fehlt in der INI", "Chat messages: sClientId is missing in the INI");
-					break;
-				case TwitchAuth::State::kChecking:
-					vote.auth = HUDAuth::kBusy;
-					vote.authText = auth.detail.empty() ? std::string(Tr("Twitch-Anmeldung wird geprüft …", "Checking Twitch login …")) :
-					                                      TrFormat("Twitch-Anmeldung: {}", "Twitch login: {}", auth.detail);
-					break;
-				case TwitchAuth::State::kWaitingForUser:
-					vote.auth = HUDAuth::kBusy;
-					vote.authText = Tr("Twitch-Anmeldung: bitte im Browser bestätigen", "Twitch login: please confirm in your browser");
-					break;
-				case TwitchAuth::State::kSignedIn:
-					vote.auth = status.account.empty() ? HUDAuth::kBusy : HUDAuth::kOk;
-					vote.authText = status.account.empty() ? TrFormat("Angemeldet als {} · verbinde …", "Signed in as {} · connecting …", auth.login) :
-					                                         TrFormat("Angemeldet als {} · Chatnachrichten an", "Signed in as {} · chat messages on", auth.login);
-					break;
-				case TwitchAuth::State::kSignedOut:
-					vote.auth = HUDAuth::kProblem;
-					vote.authText = TrFormat("Nicht angemeldet{} · {} zum Anmelden", "Not signed in{} · {} to sign in", detail, key);
-					break;
-				default:
-					break;
-				}
+					_vote.numbers[i],
+					std::string(option ? option->Name() : Tr("Zufälliger Effekt", "Random effect")) });
 			}
 		}
 
@@ -835,13 +828,14 @@ namespace Chaos
 					a_intfc->ReadRecordData(data.data(), static_cast<std::uint32_t>(dataCount * sizeof(std::uint32_t)));
 				}
 				// References placed during the session keep their 0xFF IDs; others follow load-order changes.
-				if (id == "lydia_invasion" || id == "random_npc_scale") {
-					const std::size_t stride = id == "random_npc_scale" ? 2 : 1;  // (formID, scale) pairs
+				const auto effect = self->FindEffect(id);
+				if (const auto stride = effect ? effect->SaveFormStride(data) : 0; stride != 0) {
 					for (std::size_t k = 0; k < data.size(); k += stride) {
-						RE::FormID resolved = 0;
-						if (a_intfc->ResolveFormID(data[k], resolved)) {
-							data[k] = resolved;
+						if ((data[k] >> 24) == 0xFF) {
+							continue;
 						}
+						RE::FormID resolved = 0;
+						data[k] = a_intfc->ResolveFormID(data[k], resolved) ? resolved : 0;
 					}
 				}
 				self->_pendingRestore.emplace_back(std::move(id), std::move(data));

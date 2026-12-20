@@ -92,6 +92,13 @@ namespace ChaosConfig.Core
 			return result;
 		}
 
+		public void Remove(string a_section, string a_key)
+		{
+			foreach (int index in KeyLines(a_section, a_key).Reverse()) {
+				_lines.RemoveAt(index);
+			}
+		}
+
 		/// <summary>Sets the value in place (keeps the line's spacing and inline comment) or adds the key to its section.</summary>
 		public void Set(string a_section, string a_key, string a_value)
 		{

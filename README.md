@@ -2,21 +2,23 @@
 
 **[English](#english)** · **[Deutsch](#deutsch)**
 
-![Lydia Invasion running (top right) while chat votes on the next effect](docs/images/lydia-invasion.jpg)
-
-| ![Vote panel during a dragon fight](docs/images/vote-dragon.jpg) | ![Chat has voted: Slow Motion leads with 100%](docs/images/vote-slow-motion.jpg) |
-|---|---|
-| Vote panel during a dragon fight · *Abstimmung mitten im Drachenkampf* | Chat has voted, the leading option is highlighted · *Der Chat hat abgestimmt, die führende Option leuchtet* |
-
----
-
 ## English
 
 A chaos mod in the style of the GTA V chaos mod for **Skyrim Anniversary Edition 1.7.104** (SKSE plugin).
-Every 30 seconds something random happens, or something Twitch chat voted for. A timer bar runs along the top,
-the active effects with their remaining time are on the right, the vote panel on the left, all in the look of
-Skyrim's menus: white and grey on black, letter-spaced capitals, fading lines and diamonds.
+By default, a new effect starts every 30 seconds. Twitch chat can vote for it, or the mod can pick one at random.
+The top bar shows the time until the next effect. Voting choices appear on the left by default.
+On the right, each timed effect has its own bar showing how much time is left.
 In-game texts, chat messages and the config tool are available in **English and German**.
+
+### Four rounds in Whiterun
+
+These screenshots show the German HUD. Click any image to open it at full resolution (2560 × 1440).
+
+| [![An oversized guard walks past the tree in Whiterun](docs/images/giants-and-dwarves.jpg)](docs/images/giants-and-dwarves.jpg) | [![A view beneath Whiterun with two separate effect timers on the right](docs/images/noclip.jpg)](docs/images/noclip.jpg) |
+|---|---|
+| **Giants and Dwarves** is active. Type `5` in chat to vote for **Noclip**. | **Noclip** takes you beneath the streets. Now `3` is a vote for **Chicken Army**. |
+| [![Chickens crowd the street and perch on a stone wall](docs/images/chicken-army.jpg)](docs/images/chicken-army.jpg) | [![The Dragonborn stands by the tree in underwear, with a chicken nearby](docs/images/stripped-bare.jpg)](docs/images/stripped-bare.jpg) |
+| **Chicken Army** takes over Whiterun. This time, `5` is a vote for **Stripped Bare**. | **Stripped Bare** leaves you in your underwear. At least one chicken sticks around. |
 
 ### Requirements (game)
 
@@ -105,7 +107,14 @@ tool writes key names in the chosen language into the INI (`Page Down` or `Bild 
 The in-game display uses the bundled font **Barlow Condensed** (similar to Skyrim's menu font Futura Condensed),
 bars with pointed ends like Skyrim's health and magicka bars and the white of Skyrim's menus
 (`sAccentColor = E8E3D6`). Gold (`D9B56A`) or other colours can be picked under *Display*, your own font via
-`sFontFile`.
+`sFontFile`. Active effects use [Barlow Semi Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed)
+by default. At 1080p and standard zoom, names are 34 px and the bars showing time left are 12 px high.
+Voting choices use Barlow Condensed Bold.
+The numbers scale with the resolution independently of the layout zoom. Each choice gets its own translucent
+strip showing only the number and effect name, for example **3: Slow Motion**.
+Under **Display → Vote position**, choose **Left** (default) or **Right** for both the game and OBS.
+On the right the choices appear above the active effects. The corresponding `[UI]` key is `bVotePanelRight`
+(`0` for left, `1` for right).
 
 ### Controls
 
@@ -124,14 +133,14 @@ The keys do nothing while the console (`~`) is open.
 ### Twitch voting
 
 1. Enter the channel name in the INI under `[Twitch]`: `sChannel = yourchannel`
-2. Start the game. The vote panel with three effects appears on the left.
+2. Start the game. Three numbered effects appear on the selected side.
 3. Type the digit shown next to an effect into chat, by itself. Each viewer has one vote per round and can
    change it with a new message.
 4. When the timer at the top runs out, the winner starts (ties are decided by chance) and a new vote begins.
 
 The mod only reads the public chat, anonymously and encrypted (`wss://irc-ws.chat.twitch.tv`). That needs no
-login, password or token. If the connection drops, it reconnects by itself. The bottom line of the vote panel shows
-the status, details are in the log.
+login, password or token. If the connection drops, the mod reconnects automatically. Connection details are in
+the log.
 
 Options in `[Twitch]`:
 
@@ -152,6 +161,10 @@ Without a channel, the mod picks the effects itself as before.
 
 By default, the timer, effects and vote panel appear in the game. To share them with viewers, enable
 **Capture third-party overlays** in OBS Game Capture for `SkyrimSE.exe` and check the preview.
+
+| ![OBS preview with voting choices on the left](docs/images/vote-options-left.png) | ![OBS preview with voting choices above the active effects on the right](docs/images/vote-options-right.png) |
+|---|---|
+| **Left** (default) | **Right**, above the active effects |
 
 To keep the choices a surprise and show the chaos HUD only to viewers, follow these steps.
 
@@ -186,8 +199,8 @@ click **Authorize**. The tool turns chat messages on; then **Save**. You can als
 2. Start the game. The browser opens `twitch.tv/activate`. Click **Authorize** with the account you want.
 3. Switch account or sign in again: **Insert** key (`sTwitchLogin`). Sign out: delete the `.dat` file.
 
-The vote panel then shows "Signed in as …". The mod renews the login by itself and checks it every hour. A token is
-never shown or typed anywhere. When you sign in again, the old login is revoked at Twitch.
+You can check the signed-in account in the configuration tool. The mod renews the login automatically and checks
+it every hour. A token is never shown or typed anywhere. Signing in again revokes the old login at Twitch.
 
 The login code is deliberately not shown in game. Otherwise a viewer could see it on stream and link their own
 account. If no browser opens, the link is in the SKSE log.
@@ -203,32 +216,70 @@ account. If no browser opens, the link is in the SKSE log.
 After changing the Client ID, the mod notices on the next start that the stored login belongs to the old Client ID
 and opens the login in the browser once.
 
-### Effects (31)
+### Effects (62)
 
-**Instant:** A Dragon! Again?! · Ambush! · Angry Mob · Chicken Army · It's Raining Cheese · Instant Death ·
-Empty Pockets · Fast Travel to Nowhere · Tripped Over Your Own Feet · Divine Mercy · 1000 Septims! ·
-Tax Audit: Bankrupt · Butterfingers · FUS RO DAH! · Sudden Weather Change
+**Instant**
 
-**Timed:** Lydia Invasion · Speedrun · Snail's Pace · Moon Jump · Giant Dragonborn · Pocket-Sized · Frozen Solid ·
+A Dragon! Again?! · Ambush! · Angry Mob · Chicken Army · It's Raining Cheese · Instant Death ·
+Stripped Bare · Fast Travel to Nowhere · Where Am I? · Jail Time · Tripped Over Your Own Feet ·
+Divine Mercy · 1000 Septims! · Ultimate Wealth · Tax Audit: Bankrupt · Butterfingers · FUS RO DAH! ·
+Sudden Weather Change · Every NPC Dies · Wild Beasts · Half the Wait · Twice the Wait ·
+5 Healing Potions · 5 Stamina Potions · 5 Magicka Potions · 5 Poison Bottles
+
+**Timed**
+
+Lydia Invasion · Speedrun · Snail's Pace · Moon Jump · Giant Dragonborn · Pocket-Sized · Frozen Solid ·
 Fisheye · Invincible · Slow Motion · Double Speed · Where's the HUD? · Peace, Love and Sweetrolls · Weather Disco ·
-Earthquake · Giants and Dwarves
+Earthquake · Giants and Dwarves · Off Balance · Teleport Terror · Slow Poison · Infinite Stamina · Infinite Magicka ·
+Reversed Keys · Swim Anywhere · Noclip · One Punch Man · Lag Spike · Fake Loading Screen · Black Screen ·
+White Screen · Double Trouble · NPCs Ignore You · Everyone Attacks You · Women Swarm You · Men Swarm You ·
+Battle Music · Run for Your Lives!
 
-Every effect has a weight in the INI (`0` = off).
+Each effect has a weight in the INI. A value of `0` removes it from the draw and voting.
 
-### Safety rules
+- Each potion or poison effect adds five bottles of a randomly chosen variety to your inventory for later use.
+  **Double Trouble** gives you two stacks of five, which can be different varieties. You can adjust the four
+  effects independently in the config tool under *Player*.
+- **Wild Beasts** spawns one to three random attackers, including sabre cats, bears, wolves, trolls and frostbite
+  spiders. **Ambush!** keeps its wider pool.
+- **Battle Music** requests Skyrim's combat music for the configured short duration, even outside combat.
+  **Run for Your Lives!** makes nearby NPCs flee from you for 15 seconds. Scripted scenes take priority.
+- **Half the Wait** and **Twice the Wait** change only the countdown to the next effect, including the Twitch
+  voting window. A 30-second round becomes 15 or 60 seconds. With **Double Trouble**, both adjustments apply
+  immediately to the same round, giving 7.5 or 120 seconds. Skipping the round also clears the adjustment.
+- **Double Trouble** triggers other instant effects again after 0.65 seconds if they can still run.
+  New timed effects run once for twice their duration. Effects already running keep their remaining time.
+- **Reversed Keys** swaps forward/back and left/right on the keyboard. Pausing or ending the effect restores the
+  bindings. **Fake Loading Screen** blocks gameplay controls for six seconds while combat continues. Black and
+  white screens leave controls available. All three cover the game in OBS mode too. **Lag Spike** simulates stutter
+  with short bursts of slow motion.
+- **Where Am I?** picks a nearby reachable point. **Teleport Terror** jumps every 1.5 seconds for 12 seconds and
+  returns you to the start. **Noclip** toggles collision for 15 seconds. **Off Balance** repeatedly knocks you
+  down without applying damage directly. Falls and enemies are still dangerous.
+- **Slow Poison** deals 3 damage per second. The two infinite resource effects continuously refill the respective
+  bar. **Swim Anywhere** uses animation events on land. Animation mods and camera perspective can affect what you see.
+- **Women Swarm You** and **Men Swarm You** direct nearby available adults around you. Their paths depend on
+  walkable ground. **NPCs Ignore You** reduces detection and interrupts attacks on you. Scripted behaviour can take priority.
+- **Everyone Attacks You** provokes nearby NPCs for 15 seconds. When the effect ends, previously friendly NPCs
+  stop attacking and resume their routines. New bounties incurred during this window are removed in each hold.
+  Pre-existing bounties and enemies remain. Deaths and quest consequences are permanent.
+- **Chicken Army** and **It's Raining Cheese** spawn 30 chickens and 50 cheese wheels respectively in waves.
+  **Ultimate Wealth** adds 500,000 septims. **Jail Time** sends you to a hold's jail and adds a bounty of
+  500 septims if you had none there. Skyrim handles confiscation and release.
 
-- During scenes and cutscenes (e.g. the cart ride into Helgen) chaos pauses so no quests break. `iChaosInScenes`
-  changes that, e.g. for chaos from the very first second of a new game: `1` = only harmless effects there
-  (healing, gold, speed, weather, slow motion, fisheye, earthquake, …), `2` = all effects (can break scenes and
-  quests, save first). Chaos always pauses in character creation.
-- *Empty Pockets* leaves quest items and hidden items of other mods in the inventory.
-- *Butterfingers* never drops quest weapons.
-- Enemies only attack you, not the townspeople.
-- If you save while an effect is running (e.g. *Speedrun*, *Giant Dragonborn*, *Lydia Invasion*), the mod remembers
-  it in the SKSE co-save and undoes the change after loading: two seconds after the loading screen, once the world
-  is fully set up.
-- *Instant Death*, *Empty Pockets* and *Tax Audit* are permanent on purpose. If you don't want that, set them to `0`
-  in the INI.
+### Saves and lasting consequences
+
+**Use a separate save.** *Every NPC Dies* (`kill_all_npcs`) is off by default. Switch it on individually in the
+config tool or give it a positive weight in the INI. *All on* skips it. It targets living NPCs currently managed
+by Skyrim, including quest NPCs. Unloaded NPCs outside the process lists are beyond its reach. *One Punch Man*
+can also kill quest NPCs with a single melee hit. Deaths can permanently break quests.
+
+- *Stripped Bare* (`clear_inventory`) permanently removes normal inventory including worn gear. Quest items and
+  hidden items remain. Deaths, money changes, jail consequences and inventory losses survive saving.
+- Chaos pauses during character creation and by default during scripted scenes. For `iChaosInScenes`, use `1`
+  for a limited selection or `2` for all effects, which can break quests.
+- The SKSE co-save records temporary changes such as speed, clones and the start of *Teleport Terror*.
+  The mod undoes these changes about two seconds after loading.
 
 ### Testing
 
@@ -236,9 +287,10 @@ Every effect has a weight in the INI (`0` = off).
 2. Start the game through SKSE (in MO2: `skse64_loader`).
 3. Check the log: `Documents\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos.log`
    (list of all effects, spawn pools, overlay status and every triggered effect).
-4. Go through all effects one by one with **Page Up**.
-5. Enter your Twitch channel, type a displayed number in chat and check the percentages. Switch with
-   **Ctrl+F10** and check that the vote is preserved in the OBS preview.
+4. On a disposable save, cycle through available effects with **Page Up**. This ignores weights except for
+   *Every NPC Dies*, which requires explicit activation. Test pausing with **End** and saving during *Teleport Terror*.
+5. Enter your Twitch channel, type a displayed number in chat and switch with **Ctrl+F10**. Check that the
+   numbers, names and position match in the OBS preview and that the chosen effect starts when the timer expires.
 
 After configuring CMake you can also run the voting, OBS and configuration tests without Skyrim.
 
@@ -276,10 +328,13 @@ src/
   Effects/
     Effect.h            Base class
     SpawnEffects.cpp    Dragon, monsters, mob, chickens, cheese, Lydia
-    PlayerEffects.cpp   Death, inventory, teleport, speed, size, freeze, FOV, ...
+    PlayerEffects.cpp   Death, inventory, wealth, balance, speed, size, FOV
+    ActorEffects.cpp    Resources, poison, NPCs, combat, animations
+    ControlEffects.cpp  Input, screens, lag, double effects
+    TravelEffects.cpp   Local teleports, jail, noclip
     WorldEffects.cpp    Fus Ro Dah, weather, slow motion, HUD, pacifism, earthquake, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
-data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
+data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed & Semi Condensed (SIL Open Font License)
 data/SKSE/Plugins/TotallySkyrimChaos/OBS.html  Viewer-only overlay
 tools/ConfigTool/       Config tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim menu look (colours, lines, buttons, switches)
@@ -339,10 +394,20 @@ license. The license and the notices of the components inside the .NET runtime a
 ## Deutsch
 
 Eine Chaos-Mod im Stil der GTA-V-Chaos-Mod für **Skyrim Anniversary Edition 1.7.104** (SKSE-Plugin).
-Alle 30 Sekunden passiert etwas Zufälliges oder etwas, das der Twitch-Chat ausgewählt hat. Oben läuft eine
-Timer-Leiste, rechts stehen die aktiven Effekte mit ihren Restzeiten, links das Abstimmungsfeld, alles im
-Look der Skyrim-Menüs: weiß und grau auf Schwarz, gesperrte Großbuchstaben, auslaufende Linien und Rauten.
+Standardmäßig startet alle 30 Sekunden ein neuer Effekt. Der Twitch-Chat kann darüber abstimmen oder die Mod
+wählt ihn zufällig aus. Der Balken oben zeigt die Zeit bis zum nächsten Effekt. Die Abstimmung steht standardmäßig
+links. Rechts hat jeder zeitlich begrenzte Effekt einen eigenen Balken für die Restzeit.
 Texte im Spiel, Chatnachrichten und Konfig-Tool gibt es auf **Deutsch und Englisch**.
+
+### Vier Runden in Weißlauf
+
+Klicke auf ein Bild, um es in voller Auflösung (2560 × 1440) zu öffnen.
+
+| [![Eine riesige Wache geht am Baum in Weißlauf vorbei](docs/images/giants-and-dwarves.jpg)](docs/images/giants-and-dwarves.jpg) | [![Blick unter Weißlauf mit zwei getrennten Restzeitbalken rechts](docs/images/noclip.jpg)](docs/images/noclip.jpg) |
+|---|---|
+| **Riesen und Zwerge** läuft. Mit `5` im Chat stimmst du für **Noclip**. | **Noclip** bringt dich unter die Straßen der Stadt. Jetzt steht die `3` für **Hühner-Armee**. |
+| [![Hühner tummeln sich auf der Straße und auf einer Steinmauer](docs/images/chicken-army.jpg)](docs/images/chicken-army.jpg) | [![Das Drachenblut steht in Unterwäsche am Baum, daneben ein Huhn](docs/images/stripped-bare.jpg)](docs/images/stripped-bare.jpg) |
+| Die **Hühner-Armee** übernimmt Weißlauf. Diesmal stimmst du mit `5` für **Nackter Wahnsinn**. | **Nackter Wahnsinn** lässt dir nur die Unterwäsche. Ein Huhn leistet dir noch Gesellschaft. |
 
 ### Voraussetzungen (Spiel)
 
@@ -436,7 +501,15 @@ das Plugin versteht beide.
 Die Anzeige im Spiel nutzt die mitgelieferte Schrift **Barlow Condensed** (ähnlich Skyrims Menüschrift
 Futura Condensed), Leisten mit spitzen Enden wie Skyrims Lebens- und Magieleiste und das Weiß der
 Skyrim-Menüs (`sAccentColor = E8E3D6`). Gold (`D9B56A`) oder andere Farben lassen sich unter *Anzeige*
-wählen, eine eigene Schrift über `sFontFile`.
+wählen, eine eigene Schrift über `sFontFile`. Aktive Effekte erscheinen standardmäßig in
+[Barlow Semi Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed).
+Bei 1080p und Standardzoom beträgt die Schriftgröße 34 Pixel. Die Balken für die Restzeit sind 12 Pixel hoch.
+Die Abstimmungsoptionen nutzen Barlow Condensed Bold.
+Die Größe der Zahlen richtet sich unabhängig vom Layout-Zoom nach der Auflösung. Jede Option steht auf einem
+eigenen halbtransparenten Streifen und zeigt nur Zahl und Effektname, zum Beispiel **3: Zeitlupe**.
+Unter **Anzeige → Position der Abstimmung** wählst du **Links** (Standard) oder **Rechts** für Spiel und OBS.
+Rechts stehen die Optionen über den aktiven Effekten. In der INI entspricht das dem Eintrag `bVotePanelRight`
+unter `[UI]` (`0` für links, `1` für rechts).
 
 ### Steuerung
 
@@ -455,15 +528,15 @@ und Schnellladen, die solltest du nicht verwenden. In der Konsole (`^`) reagiere
 ### Twitch-Abstimmung
 
 1. In der INI unter `[Twitch]` den Kanalnamen eintragen: `sChannel = deinkanal`
-2. Spiel starten. Links erscheint das Abstimmungsfeld mit drei Effekten.
+2. Spiel starten. Auf der gewählten Seite erscheinen drei nummerierte Effekte.
 3. Wer abstimmt, schreibt die angezeigte Ziffer neben dem gewünschten Effekt allein in den Chat.
    Jeder Zuschauer hat eine Stimme pro Runde und kann sie durch eine neue Nachricht ändern.
 4. Läuft der Timer oben ab, startet der Gewinner (bei Gleichstand entscheidet der Zufall) und eine neue
    Abstimmung beginnt.
 
 Die Mod liest nur den öffentlichen Chat, anonym und verschlüsselt (`wss://irc-ws.chat.twitch.tv`). Dafür braucht
-es weder Login noch Passwort oder Token. Bricht die Verbindung ab, verbindet sie sich von selbst neu. Den Status
-zeigt die unterste Zeile im Abstimmungsfeld, Details stehen im Log.
+es weder Login noch Passwort oder Token. Bricht die Verbindung ab, verbindet sich die Mod automatisch neu.
+Verbindungsdetails stehen im Log.
 
 Optionen in `[Twitch]`:
 
@@ -485,6 +558,10 @@ Ist kein Kanal eingetragen, wählt die Mod die Effekte wie bisher selbst aus.
 
 Standardmäßig siehst du Timer, Effekte und Abstimmung im Spiel. Damit auch deine Zuschauer sie sehen,
 aktiviere in der OBS-Spielaufnahme für `SkyrimSE.exe` **Drittanbieter-Overlays aufnehmen** und prüfe die Vorschau.
+
+| ![OBS-Vorschau mit den Abstimmungsoptionen links](docs/images/vote-options-left.png) | ![OBS-Vorschau mit der Abstimmung rechts über den aktiven Effekten](docs/images/vote-options-right.png) |
+|---|---|
+| **Links** (Standard) | **Rechts** über den aktiven Effekten |
 
 Wenn du dich überraschen lassen möchtest, kannst du die Chaos-Anzeige nur im Stream einblenden.
 
@@ -520,7 +597,7 @@ Konto wechseln gehen dort auch.
 2. Spiel starten. Der Browser öffnet `twitch.tv/activate`. Mit dem gewünschten Konto **Autorisieren** klicken.
 3. Konto wechseln oder neu anmelden: Taste **Einfg** (`sTwitchLogin`). Abmelden: die `.dat`-Datei löschen.
 
-Im Abstimmungsfeld steht dann „Angemeldet als …“. Die Mod erneuert die Anmeldung selbst und prüft sie stündlich.
+Das angemeldete Konto siehst du im Konfigurationstool. Die Mod erneuert die Anmeldung selbst und prüft sie stündlich.
 Ein Token wird nirgends angezeigt oder eingetippt. Beim Neu-Anmelden wird die alte Anmeldung bei Twitch widerrufen.
 
 Der Anmeldecode wird absichtlich nicht im Spiel angezeigt. Sonst könnte ein Zuschauer ihn im Stream sehen
@@ -537,33 +614,76 @@ benutzt (dann steht beim Autorisieren dein App-Name, und du hängst nicht an der
 Nach einem Wechsel der Client-ID erkennt die Mod beim nächsten Start, dass die gespeicherte Anmeldung zur alten
 Client-ID gehört, und öffnet einmal die Anmeldung im Browser.
 
-### Effekte (31)
+### Effekte (62)
 
-**Sofort:** Ein Drache! Schon wieder?! · Hinterhalt! · Wütender Mob · Hühner-Armee · Käseregen ·
-Sofort tot · Taschen geleert · Schnellreise ins Ungewisse · Über die eigenen Füße gestolpert ·
-Göttliche Gnade · 1000 Septime! · Steuerprüfung: Bankrott · Butterfinger · FUS RO DAH! · Wetterumschwung
+**Sofort**
 
-**Zeitgesteuert:** Lydia-Invasion · Speedrun · Schneckentempo · Mondsprung · Riesen-Drachenblut ·
-Taschenformat · Eingefroren · Fischauge · Unverwundbar · Zeitlupe · Doppelte Geschwindigkeit ·
-Wo ist das HUD? · Friede, Freude, Süßrolle · Wetter-Disco · Erdbeben · Riesen und Zwerge
+Ein Drache! Schon wieder?! · Hinterhalt! · Wütender Mob · Hühner-Armee · Käseregen · Sofort tot ·
+Nackter Wahnsinn · Schnellreise ins Ungewisse · Wo bin ich? · Knastleben · Über die eigenen Füße gestolpert ·
+Göttliche Gnade · 1000 Septime! · Ultimativer Reichtum · Steuerprüfung: Bankrott · Butterfinger · FUS RO DAH! ·
+Wetterumschwung · Jeder NPC stirbt · Wilde Bestien · Halbe Wartezeit · Doppelte Wartezeit ·
+5 Heiltränke · 5 Ausdauertränke · 5 Magickatränke · 5 Giftfläschchen
 
-Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
+**Zeitgesteuert**
 
-### Sicherheitsregeln
+Lydia-Invasion · Speedrun · Schneckentempo · Mondsprung · Riesen-Drachenblut · Taschenformat · Eingefroren ·
+Fischauge · Unverwundbar · Zeitlupe · Doppelte Geschwindigkeit · Wo ist das HUD? · Friede, Freude, Süßrolle ·
+Wetter-Disco · Erdbeben · Riesen und Zwerge · Gleichgewicht · Teleport-Terror · Schleichendes Gift ·
+Unendliche Ausdauer · Unendliche Magicka · Tasten vertauscht · Überall schwimmen · Noclip ·
+One Punch Man · Lag des Todes · Ladebildschirm · Schwarzer Bildschirm · Weißer Bildschirm · Doppelt hält besser ·
+NPCs ignorieren dich · Alle gegen dich · Frauenschwarm · Männerschwarm · Kampfmusik · Rette sich, wer kann!
 
-- Während Szenen und Zwischensequenzen (z. B. Karrenfahrt in Helgen) pausiert das Chaos, damit keine Quests kaputtgehen.
-  Mit `iChaosInScenes` lässt sich das ändern, z. B. für Chaos ab der ersten Sekunde eines neuen Spiels:
-  `1` = dort nur harmlose Effekte (Heilung, Gold, Tempo, Wetter, Zeitlupe, Fischauge, Erdbeben, …),
-  `2` = alle Effekte (kann Szenen und Quests kaputt machen, vorher speichern). In der Charaktererstellung
-  pausiert das Chaos immer.
-- *Taschen geleert* lässt Questgegenstände und versteckte Gegenstände anderer Mods im Inventar.
-- *Butterfinger* lässt Quest-Waffen nie fallen.
-- Gegner greifen gezielt nur dich an, nicht die Stadtbewohner.
-- Wird während eines Effekts gespeichert (z. B. *Speedrun*, *Riesen-Drachenblut*, *Lydia-Invasion*),
-  merkt sich die Mod das im SKSE-Co-Save und macht die Änderung nach dem Laden rückgängig: zwei Sekunden
-  nach dem Ladebildschirm, wenn die Welt fertig aufgebaut ist.
-- *Sofort tot*, *Taschen geleert* und *Steuerprüfung* sind absichtlich endgültig. Wer das nicht will,
-  setzt sie in der INI auf `0`.
+Jeder Effekt hat eine Gewichtung in der INI. Bei `0` nimmt er weder an der Auslosung noch an der Abstimmung teil.
+
+- Jeder Trank- oder Gifteffekt legt fünf Fläschchen einer zufällig gewählten Sorte ins Inventar. Du entscheidest,
+  wann du sie benutzt. Mit **Doppelt hält besser** erhältst du zweimal fünf Fläschchen. Die Sorten können sich
+  dabei unterscheiden. Im Konfig-Tool kannst du die vier Effekte unter *Spieler* einzeln gewichten.
+- **Wilde Bestien** lässt ein bis drei zufällige Angreifer erscheinen, darunter Säbelzahntiger, Bären, Wölfe,
+  Trolle und Frostbissspinnen. **Hinterhalt!** behält seine größere Auswahl.
+- **Kampfmusik** fordert auch außerhalb eines Kampfes Skyrims Kampfmusik für die eingestellte kurze Dauer an.
+  Bei **Rette sich, wer kann!** fliehen NPCs in der Nähe 15 Sekunden lang vor dir. Geskriptete Szenen haben Vorrang.
+- **Halbe Wartezeit** und **Doppelte Wartezeit** ändern nur die Zeit bis zum nächsten Effekt, einschließlich
+  der Twitch-Abstimmung. Aus 30 Sekunden werden 15 oder 60 Sekunden. Mit **Doppelt hält besser** wird die
+  Wartezeit sofort zweimal angepasst, also auf 7,5 oder 120 Sekunden. Auch beim Überspringen der Runde verfällt die Änderung.
+- **Doppelt hält besser** löst andere Soforteffekte nach 0,65 Sekunden erneut aus, sofern das dann noch
+  möglich ist. Neue Zeiteffekte starten einmal mit doppelter Dauer. Bereits laufende Effekte behalten ihre Restzeit.
+- **Tasten vertauscht** tauscht auf der Tastatur vorwärts mit rückwärts und links mit rechts. Beim Pausieren und
+  am Ende gilt wieder die bisherige Belegung. **Ladebildschirm** sperrt die Spielsteuerung für sechs Sekunden,
+  während der Kampf weiterläuft. Beim schwarzen und weißen Bildschirm kannst du weitersteuern. Alle drei verdecken
+  das Spiel auch im OBS-Modus. **Lag des Todes** simuliert Ruckler durch kurze Zeitlupen.
+- **Wo bin ich?** wählt einen erreichbaren Punkt in der Nähe. **Teleport-Terror** versetzt dich zwölf Sekunden
+  lang alle 1,5 Sekunden und bringt dich am Ende zum Ausgangspunkt zurück. **Noclip** schaltet die Kollision
+  für 15 Sekunden um. Bei **Gleichgewicht** fällst du immer wieder um. Der Effekt selbst zieht dir keine
+  Lebenspunkte ab. Stürze und Gegner bleiben gefährlich.
+- **Schleichendes Gift** verursacht drei Schadenspunkte pro Sekunde. **Unendliche Ausdauer** und **Unendliche
+  Magicka** füllen den jeweiligen Balken laufend auf. **Überall schwimmen** spielt an Land die Schwimmanimation
+  ab. Animationsmods und Kameraperspektive können die Darstellung beeinflussen.
+- **Frauenschwarm** und **Männerschwarm** lassen verfügbare erwachsene NPCs aus der Nähe um dich herumlaufen,
+  soweit es das Gelände zulässt.
+  **NPCs ignorieren dich** erschwert deine Entdeckung und unterbricht Angriffe auf dich. Skripte können Vorrang haben.
+- **Alle gegen dich** provoziert für 15 Sekunden NPCs in der Nähe. Danach beenden die zuvor friedlichen NPCs
+  ihre Angriffe und nehmen ihren Alltag wieder auf. Die Mod entfernt in jedem Fürstentum das während dieser
+  Zeit hinzugekommene Kopfgeld. Frühere Kopfgelder und Feindschaften bleiben bestehen. Todesfälle und
+  mögliche Folgen für Quests bleiben dauerhaft.
+- **Hühner-Armee** lässt 30 Hühner erscheinen, **Käseregen** 50 Käseräder, jeweils in Wellen.
+  **Ultimativer Reichtum** gibt dir 500.000 Septime. **Knastleben** schickt dich ins Gefängnis und setzt
+  gegebenenfalls ein fehlendes Kopfgeld auf 500 Septime. Beschlagnahmung und Entlassung regelt Skyrim.
+
+### Spielstände und dauerhafte Folgen
+
+**Nutze einen separaten Spielstand.** *Jeder NPC stirbt* (`kill_all_npcs`) ist standardmäßig aus. Aktiviere den
+Effekt einzeln im Konfig-Tool oder gib ihm in der INI ein positives Gewicht. „Alle an“ überspringt ihn.
+Er erfasst lebende NPCs, die Skyrim gerade verwaltet, einschließlich Questfiguren. Ungeladene Figuren außerhalb
+der Prozesslisten erreicht er nicht. Auch *One Punch Man* kann Questfiguren mit einem Nahkampftreffer töten.
+Todesfälle können Quests dauerhaft unspielbar machen.
+
+- *Nackter Wahnsinn* (`clear_inventory`) entfernt das gesamte normale Inventar samt getragener Ausrüstung.
+  Questgegenstände und versteckte Gegenstände bleiben erhalten. Todesfälle, Geldänderungen, Haftfolgen und
+  Inventarverluste bleiben beim Speichern bestehen.
+- In der Charaktererstellung und standardmäßig in geskripteten Szenen pausiert das Chaos. Mit `iChaosInScenes`
+  kannst du in Szenen eine begrenzte Auswahl (`1`) oder alle Effekte (`2`) erlauben. Letzteres kann Quests zerstören.
+- Im SKSE-Co-Save merkt sich die Mod vorübergehende Änderungen wie Tempo, Klone und den Startpunkt von
+  *Teleport-Terror*. Sie macht diese etwa zwei Sekunden nach dem Laden rückgängig.
 
 ### Testen
 
@@ -571,9 +691,11 @@ Jeder Effekt hat in der INI eine Gewichtung (`0` = aus).
 2. Spiel über SKSE (in MO2: `skse64_loader`) starten.
 3. Log prüfen: `Dokumente\My Games\Skyrim Special Edition\SKSE\TotallySkyrimChaos.log`
    (Liste aller Effekte, Spawn-Pools, Overlay-Status und jeder ausgelöste Effekt).
-4. Mit **Bild auf** alle Effekte nacheinander durchgehen.
-5. Eigenen Twitch-Kanal eintragen, eine angezeigte Zahl im Chat schreiben und die Prozentbalken prüfen.
-   Mit **Strg+F10** wechseln und in der OBS-Vorschau prüfen, ob die Stimme erhalten bleibt.
+4. Mit **Bild auf** auf einem Testspielstand die verfügbaren Effekte durchgehen. Die Taste ignoriert die
+   Gewichtungen. Nur *Jeder NPC stirbt* erfordert eine ausdrückliche Aktivierung. Prüfe auch das Pausieren
+   mit **Ende** und das Speichern während *Teleport-Terror*.
+5. Eigenen Twitch-Kanal eintragen, eine angezeigte Zahl im Chat schreiben und mit **Strg+F10** wechseln.
+   In OBS Zahlen, Namen und Position prüfen und nach Ablauf des Timers den gewählten Effekt kontrollieren.
 
 Nach der CMake-Konfiguration kannst du Abstimmung, OBS-Ausgabe und Einstellungen auch ohne Skyrim testen.
 
@@ -612,10 +734,13 @@ src/
   Effects/
     Effect.h            Basisklasse
     SpawnEffects.cpp    Drache, Monster, Mob, Hühner, Käse, Lydia
-    PlayerEffects.cpp   Tod, Inventar, Teleport, Tempo, Größe, Einfrieren, FOV, ...
+    PlayerEffects.cpp   Tod, Inventar, Reichtum, Gleichgewicht, Tempo, Größe, FOV
+    ActorEffects.cpp    Ressourcen, Gift, NPCs, Kampf, Animationen
+    ControlEffects.cpp  Steuerung, Bildschirme, Lag, doppelte Effekte
+    TravelEffects.cpp   Lokale Teleports, Gefängnis, Noclip
     WorldEffects.cpp    Fus Ro Dah, Wetter, Zeitlupe, HUD, Pazifismus, Erdbeben, ...
 data/SKSE/Plugins/TotallySkyrimChaos.ini
-data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed (SIL Open Font License)
+data/SKSE/Plugins/TotallySkyrimChaos/Fonts/   Barlow Condensed & Semi Condensed (SIL Open Font License)
 data/SKSE/Plugins/TotallySkyrimChaos/OBS.html  Anzeige nur für Zuschauer
 tools/ConfigTool/       Konfig-Tool (C#, WPF, .NET 10)
   Theme.xaml            Skyrim-Menü-Look (Farben, Linien, Knöpfe, Schalter)

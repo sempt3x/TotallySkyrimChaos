@@ -63,22 +63,26 @@ namespace Chaos
 		class SpawnMonsters final : public Effect
 		{
 		public:
-			SpawnMonsters() :
-				Effect({ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, {}, 10 })
+			SpawnMonsters(EffectInfo a_info, Game::Pool a_pool, int a_min, int a_max) :
+				Effect(a_info), _pool(a_pool), _min(a_min), _max(a_max)
 			{}
 
-			bool CanStart() override { return !Game::GetPool(Game::Pool::kMonsters).empty(); }
+			bool CanStart() override { return !Game::GetPool(_pool).empty(); }
 
 			void Start() override
 			{
-				const int   count = Game::RandomInt(3, 5);
+				const int   count = Game::RandomInt(_min, _max);
 				const float radius = SpawnRadius(900.0f, 300.0f);
 				for (int i = 0; i < count; ++i) {
-					const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kMonsters));
+					const auto base = Game::RandomElement(Game::GetPool(_pool));
 					const auto ref = Game::Spawn(base, Game::PointNearPlayer(radius * 0.5f, radius, 50.0f));
 					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
 				}
 			}
+
+		private:
+			Game::Pool _pool;
+			int _min, _max;
 		};
 
 		class AngryMob final : public Effect
@@ -114,8 +118,13 @@ namespace Chaos
 			{
 				const auto  chicken = FindChicken();
 				const float radius = SpawnRadius(600.0f, 250.0f);
-				for (int i = 0; i < 15; ++i) {
-					Game::Spawn(chicken, Game::PointNearPlayer(100.0f, radius, 20.0f));
+				// Spread the extra actors over six waves to avoid a single large frame hitch.
+				for (int wave = 0; wave < 6; ++wave) {
+					Game::RunLater(0.2f * wave, [chicken, radius] {
+						for (int i = 0; i < 5; ++i) {
+							Game::Spawn(chicken, Game::PointNearPlayer(100.0f, radius, 20.0f));
+						}
+					});
 				}
 			}
 		};
@@ -131,11 +140,14 @@ namespace Chaos
 
 			void Start() override
 			{
-				const auto& items = Items();
-				const bool  outside = Game::IsPlayerInExterior();
-				for (int i = 0; i < 25; ++i) {
-					const float height = outside ? Game::RandomFloat(400.0f, 1100.0f) : Game::RandomFloat(120.0f, 220.0f);
-					Game::Spawn(Game::RandomElement(items), Game::PointNearPlayer(0.0f, outside ? 400.0f : 200.0f, height));
+				for (int wave = 0; wave < 10; ++wave) {
+					Game::RunLater(0.15f * wave, [] {
+						const bool outside = Game::IsPlayerInExterior();
+						for (int i = 0; i < 5; ++i) {
+							const float height = outside ? Game::RandomFloat(400.0f, 1100.0f) : Game::RandomFloat(120.0f, 220.0f);
+							Game::Spawn(Game::RandomElement(Items()), Game::PointNearPlayer(0.0f, outside ? 400.0f : 200.0f, height));
+						}
+					});
 				}
 			}
 
@@ -193,6 +205,7 @@ namespace Chaos
 			}
 
 			bool HasSaveData() const override { return true; }
+			std::size_t SaveFormStride(const SaveData&) const override { return 1; }
 
 			void WriteSaveData(SaveData& a_out) const override
 			{
@@ -243,7 +256,8 @@ namespace Chaos
 	void AddSpawnEffects(EffectList& a_list)
 	{
 		a_list.push_back(std::make_unique<SpawnDragon>());
-		a_list.push_back(std::make_unique<SpawnMonsters>());
+		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, {}, 10 }, Game::Pool::kMonsters, 3, 5));
+		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_predators", "Wilde Bestien", "Wild Beasts", Duration::kInstant, 0.0f, {}, 9 }, Game::Pool::kPredators, 1, 3));
 		a_list.push_back(std::make_unique<AngryMob>());
 		a_list.push_back(std::make_unique<ChickenArmy>());
 		a_list.push_back(std::make_unique<CheeseRain>());

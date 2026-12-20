@@ -222,6 +222,8 @@ namespace Chaos
 					showEffectList = ParseBool(value).value_or(showEffectList);
 				} else if (key == "bshowvotepanel") {
 					showVotePanel = ParseBool(value).value_or(showVotePanel);
+				} else if (key == "bvotepanelright") {
+					votePanelRight = ParseBool(value).value_or(votePanelRight);
 				} else if (key == "saccentcolor") {
 					accentColor = ParseColor(value).value_or(accentColor);
 				}

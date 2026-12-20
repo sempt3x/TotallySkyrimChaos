@@ -1,6 +1,11 @@
 #include "Effects/Effect.h"
 #include "Game.h"
 
+// Keep the Win32 GDI macro from renaming BGSDefaultObjectManager::GetObject.
+#ifdef GetObject
+#	undef GetObject
+#endif
+
 namespace Chaos
 {
 	namespace
@@ -102,6 +107,79 @@ namespace Chaos
 		// ------------------------------------------------------------------
 		// Timed
 		// ------------------------------------------------------------------
+
+		class BattleMusic final : public Effect
+		{
+		public:
+			BattleMusic() : Effect({ "battle_music", "Kampfmusik", "Battle Music", Duration::kShort, 0.0f, {}, 7 }) {}
+
+			bool CanStart() override
+			{
+				const auto music = Track();
+				const auto manager = RE::BSMusicManager::GetSingleton();
+				return manager && music && !Queued(manager, music);
+			}
+
+			void Start() override
+			{
+				const auto manager = RE::BSMusicManager::GetSingleton();
+				const auto music = Track();
+				if (!_added && manager && music && !Queued(manager, music)) {
+					Send(manager, music, Message::kAdd);
+					_added = music;
+				}
+			}
+
+			void Stop() override
+			{
+				Remove(_added);
+				_added = nullptr;
+			}
+
+			void SetSuspended(bool a_paused) override { a_paused ? Stop() : Start(); }
+			bool HasSaveData() const override { return _added != nullptr; }
+			std::size_t SaveFormStride(const SaveData&) const override { return 1; }
+			void WriteSaveData(SaveData& a_out) const override { a_out.push_back(_added->GetFormID()); }
+			void RestoreAfterLoad(const SaveData& a_data) override
+			{
+				const auto music = Track();
+				if (music && a_data.size() == 1 && music->GetFormID() == a_data[0] && !Game::Player()->IsInCombat()) {
+					Remove(music);
+				}
+			}
+
+		private:
+			using Message = RE::BSMusicEvent::MUSIC_MESSAGE_TYPE;
+
+			static RE::BGSMusicType* Track()
+			{
+				const auto defaults = RE::BGSDefaultObjectManager::GetSingleton();
+				return defaults ? defaults->GetObject<RE::BGSMusicType>(RE::DEFAULT_OBJECT::kBattleMusic) : nullptr;
+			}
+
+			static bool Queued(RE::BSMusicManager* a_manager, RE::BSIMusicType* a_music)
+			{
+				return a_manager->current == a_music || std::ranges::find(a_manager->musicQueue, a_music) != a_manager->musicQueue.end();
+			}
+
+			static void Send(RE::BSMusicManager* a_manager, RE::BSIMusicType* a_music, Message a_message)
+			{
+				RE::BSMusicEvent event{};
+				event.musicType = a_music;
+				event.msgType = a_message;
+				a_manager->ProcessEvent(&event, nullptr);
+			}
+
+			static void Remove(RE::BGSMusicType* a_music)
+			{
+				// Leave music that was playing before the effect alone.
+				if (const auto manager = RE::BSMusicManager::GetSingleton(); manager && a_music && Queued(manager, a_music)) {
+					Send(manager, a_music, Message::kRemove);
+				}
+			}
+
+			RE::BGSMusicType* _added{};
+		};
 
 		class TimeScale final : public Effect
 		{
@@ -277,6 +355,8 @@ namespace Chaos
 
 			bool HasSaveData() const override { return true; }
 
+			std::size_t SaveFormStride(const SaveData&) const override { return 2; }
+
 			void WriteSaveData(SaveData& a_out) const override
 			{
 				for (const auto& [handle, original] : _changed) {
@@ -305,6 +385,7 @@ namespace Chaos
 	{
 		a_list.push_back(std::make_unique<FusRoDah>());
 		a_list.push_back(std::make_unique<WeatherChange>());
+		a_list.push_back(std::make_unique<BattleMusic>());
 		a_list.push_back(std::make_unique<TimeScale>(EffectInfo{ "slow_motion", "Zeitlupe", "Slow Motion", Duration::kNormal, 0.0f, "time", 10 }, 0.35f));
 		a_list.push_back(std::make_unique<TimeScale>(EffectInfo{ "fast_forward", "Doppelte Geschwindigkeit", "Double Speed", Duration::kShort, 0.0f, "time", 8 }, 1.8f));
 		a_list.push_back(std::make_unique<NoHud>());

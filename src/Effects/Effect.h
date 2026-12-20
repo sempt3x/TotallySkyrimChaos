@@ -1,5 +1,11 @@
 #pragma once
 
+#include <bit>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <vector>
+
 namespace Chaos
 {
 	enum class Duration
@@ -19,7 +25,26 @@ namespace Chaos
 		float            customSeconds{ 0.0f };
 		std::string_view group{};  // effects of the same group never run at the same time
 		int              defaultWeight{ 10 };
+		std::string_view secondGroup{};
+		float            nextIntervalFactor{ 1.0f };
+
+		[[nodiscard]] bool Occupies(std::string_view a_group) const
+		{
+			return !a_group.empty() && (group == a_group || secondGroup == a_group);
+		}
 	};
+
+	struct Activation
+	{
+		int starts;
+		float duration;
+	};
+
+	inline Activation PlanActivation(Duration a_type, float a_duration, bool a_double)
+	{
+		const bool instant = a_type == Duration::kInstant;
+		return { a_double && instant ? 2 : 1, a_double && !instant ? 2.0f * a_duration : a_duration };
+	}
 
 	// Values an effect stores in the SKSE co-save so a lasting change can be undone after loading.
 	using SaveData = std::vector<std::uint32_t>;
@@ -46,11 +71,15 @@ namespace Chaos
 		virtual void               Start() = 0;
 		virtual void               Tick([[maybe_unused]] float a_delta) {}
 		virtual void               Stop() {}
+		// Release transient overrides in menus and while chaos is paused.
+		virtual void SetSuspended([[maybe_unused]] bool a_paused) {}
 
 		// Timed effects with lasting changes (actor values, scale, spawned clones, ...):
 		// WriteSaveData() is called when the game is saved while the effect runs.
 		// After loading that save, RestoreAfterLoad() undoes the change.
 		[[nodiscard]] virtual bool HasSaveData() const { return false; }
+		// If nonzero, each group of this many save words starts with a FormID.
+		[[nodiscard]] virtual std::size_t SaveFormStride(const SaveData&) const { return 0; }
 		virtual void               WriteSaveData([[maybe_unused]] SaveData& a_out) const {}
 		virtual void               RestoreAfterLoad([[maybe_unused]] const SaveData& a_data) {}
 
@@ -64,6 +93,9 @@ namespace Chaos
 	void AddSpawnEffects(EffectList& a_list);
 	void AddPlayerEffects(EffectList& a_list);
 	void AddWorldEffects(EffectList& a_list);
+	void AddControlEffects(EffectList& a_list);
+	void AddTravelEffects(EffectList& a_list);
+	void AddActorEffects(EffectList& a_list);
 
 	inline EffectList CreateAllEffects()
 	{
@@ -71,6 +103,9 @@ namespace Chaos
 		AddSpawnEffects(list);
 		AddPlayerEffects(list);
 		AddWorldEffects(list);
+		AddControlEffects(list);
+		AddTravelEffects(list);
+		AddActorEffects(list);
 		return list;
 	}
 

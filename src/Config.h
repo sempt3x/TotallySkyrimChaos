@@ -53,6 +53,7 @@ namespace Chaos
 		bool          showTimerBar{ true };
 		bool          showEffectList{ true };
 		bool          showVotePanel{ true };
+		bool          votePanelRight{ false };
 		std::uint32_t accentColor{ kDefaultAccent };  // RRGGBB
 
 		static constexpr std::uint32_t kDefaultAccent{ 0xE8E3D6 };  // the off-white of Skyrim's menus

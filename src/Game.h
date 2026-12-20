@@ -45,20 +45,25 @@ namespace Chaos::Game
 	bool RemovePlaced(RE::TESObjectREFR* a_ref);
 	void ProcessRemovals(float a_delta);         // called by the controller every unpaused frame in the world
 	void SetWorldUnloading(bool a_unloading);    // true from "load game" until the loaded game has started
+	[[nodiscard]] bool IsWorldUnloading();
 
 	// Runs a_task on the main thread after a_delay seconds of unpaused game time.
 	void RunLater(float a_delay, std::function<void()> a_task);
 	void ProcessDeferred(float a_delta);  // called by the controller every frame
 	void ClearDeferred();
 
-	// Candidate pools, built once after the game data is loaded. Found through race keywords,
-	// so no hard-coded form IDs are needed and creatures from other mods are included.
+	// Candidate pools, built once from the loaded races and alchemy effects.
 	enum class Pool
 	{
 		kDragons,
 		kMonsters,
+		kPredators,
 		kHumanoids,
-		kFood
+		kFood,
+		kHealingPotions,
+		kStaminaPotions,
+		kMagickaPotions,
+		kPoisons
 	};
 
 	void                                                   BuildPools();

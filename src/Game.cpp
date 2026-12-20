@@ -6,8 +6,45 @@ namespace Chaos::Game
 	{
 		std::vector<RE::TESBoundObject*> g_dragons;
 		std::vector<RE::TESBoundObject*> g_monsters;
+		std::vector<RE::TESBoundObject*> g_predators;
 		std::vector<RE::TESBoundObject*> g_humanoids;
 		std::vector<RE::TESBoundObject*> g_food;
+		std::vector<RE::TESBoundObject*> g_healingPotions;
+		std::vector<RE::TESBoundObject*> g_staminaPotions;
+		std::vector<RE::TESBoundObject*> g_magickaPotions;
+		std::vector<RE::TESBoundObject*> g_poisons;
+
+		void CollectBottles(RE::AlchemyItem* a_item)
+		{
+			if (!a_item->GetPlayable() || a_item->effects.empty()) {
+				return;
+			}
+			if (a_item->IsPoison()) {
+				g_poisons.push_back(a_item);
+				return;
+			}
+			// Match direct restoration by the actual magic effect, independent of language.
+			// Exclude fortification, regeneration, harmful effects and mixed potions.
+			const auto effect = a_item->effects.front();
+			const auto base = effect ? effect->baseEffect : nullptr;
+			if (a_item->effects.size() != 1 || !base || !base->HasArchetype(RE::EffectSetting::Archetype::kValueModifier) ||
+				base->IsDetrimental() || base->IsHostile() || effect->GetDuration() != 0 || effect->GetMagnitude() <= 0.0f) {
+				return;
+			}
+			switch (base->data.primaryAV) {
+			case RE::ActorValue::kHealth:
+				g_healingPotions.push_back(a_item);
+				break;
+			case RE::ActorValue::kStamina:
+				g_staminaPotions.push_back(a_item);
+				break;
+			case RE::ActorValue::kMagicka:
+				g_magickaPotions.push_back(a_item);
+				break;
+			default:
+				break;
+			}
+		}
 	}
 
 	RE::PlayerCharacter* Player()
@@ -224,6 +261,8 @@ namespace Chaos::Game
 		g_removals.clear();  // references of the old world are gone after the load
 	}
 
+	bool IsWorldUnloading() { return g_worldUnloading; }
+
 	void AttackPlayerWhenReady(RE::Actor* a_actor)
 	{
 		if (!a_actor) {
@@ -246,8 +285,13 @@ namespace Chaos::Game
 	{
 		g_dragons.clear();
 		g_monsters.clear();
+		g_predators.clear();
 		g_humanoids.clear();
 		g_food.clear();
+		g_healingPotions.clear();
+		g_staminaPotions.clear();
+		g_magickaPotions.clear();
+		g_poisons.clear();
 
 		const auto dataHandler = RE::TESDataHandler::GetSingleton();
 		if (!dataHandler) {
@@ -262,6 +306,15 @@ namespace Chaos::Game
 			if (!race || race->data.flags.any(RE::RACE_DATA::Flag::kChild)) {
 				continue;
 			}
+			// A separate wildlife draw keeps livestock, undead and quest characters out.
+			constexpr std::array predators{
+				"SabreCatRace"sv, "SabreCatSnowRace"sv, "BearBrownRace"sv, "BearBlackRace"sv, "BearSnowRace"sv,
+				"WolfRace"sv, "TrollRace"sv, "TrollFrostRace"sv, "FrostbiteSpiderRace"sv, "FrostbiteSpiderRaceLarge"sv
+			};
+			if (const auto id = race->GetFormEditorID(); id && std::ranges::find(predators, id) != predators.end() &&
+				!npc->IsEssential() && !npc->IsProtected() && !npc->IsGhost() && !npc->IsInvulnerable()) {
+				g_predators.push_back(npc);
+			}
 			if (race->HasKeywordByEditorID("ActorTypeDragon")) {
 				g_dragons.push_back(npc);
 			} else if (race->HasKeywordByEditorID("ActorTypeNPC")) {
@@ -272,13 +325,20 @@ namespace Chaos::Game
 		}
 
 		for (const auto item : dataHandler->GetFormArray<RE::AlchemyItem>()) {
-			if (item && !item->IsDeleted() && item->IsFood() && item->HasWorldModel()) {
+			if (!item || item->IsDeleted() || !item->HasWorldModel()) {
+				continue;
+			}
+			if (item->IsFood()) {
 				g_food.push_back(item);
+			} else {
+				CollectBottles(item);
 			}
 		}
 
-		logger::info("Spawn pools: {} dragons, {} monsters, {} humanoids, {} food items",
-			g_dragons.size(), g_monsters.size(), g_humanoids.size(), g_food.size());
+		logger::info("Spawn pools: {} dragons, {} monsters, {} predators, {} humanoids, {} food items",
+			g_dragons.size(), g_monsters.size(), g_predators.size(), g_humanoids.size(), g_food.size());
+		logger::info("Bottle types: {} healing, {} stamina, {} magicka, {} poisons",
+			g_healingPotions.size(), g_staminaPotions.size(), g_magickaPotions.size(), g_poisons.size());
 	}
 
 	const std::vector<RE::TESBoundObject*>& GetPool(Pool a_pool)
@@ -288,8 +348,18 @@ namespace Chaos::Game
 			return g_dragons;
 		case Pool::kMonsters:
 			return g_monsters;
+		case Pool::kPredators:
+			return g_predators;
 		case Pool::kHumanoids:
 			return g_humanoids;
+		case Pool::kHealingPotions:
+			return g_healingPotions;
+		case Pool::kStaminaPotions:
+			return g_staminaPotions;
+		case Pool::kMagickaPotions:
+			return g_magickaPotions;
+		case Pool::kPoisons:
+			return g_poisons;
 		case Pool::kFood:
 		default:
 			return g_food;

@@ -16,7 +16,7 @@ Totally Skyrim Chaos steht selbst unter GPL-3.0-or-later (siehe `LICENSE`). Es e
 | [DirectXTK](https://github.com/microsoft/DirectXTK) | Microsoft Corporation | MIT | Used by CommonLibSSE-NG |
 | [DirectXMath](https://github.com/microsoft/DirectXMath) | Microsoft Corporation | MIT | Used by CommonLibSSE-NG |
 | [rapidcsv](https://github.com/d99kris/rapidcsv) | Kristofer Berggren | BSD-3-Clause | Used by CommonLibSSE-NG |
-| [Barlow (Barlow Condensed)](https://github.com/jpt/barlow) | The Barlow Project Authors | SIL Open Font License 1.1 | Font of the HUD and the config tool |
+| [Barlow Condensed and Barlow Semi Condensed](https://github.com/jpt/barlow) | The Barlow Project Authors | SIL Open Font License 1.1 | Fonts of the HUD and the config tool |
 | [.NET 10 runtime and libraries](https://github.com/dotnet/runtime) | .NET Foundation and Contributors | MIT (contains further components, see `DOTNET-THIRD-PARTY-NOTICES.txt`) | Bundled into the config tool (`TotallySkyrimChaos-Konfig.exe`) |
 | [WPF](https://github.com/dotnet/wpf) (Windows Desktop runtime) | .NET Foundation and Contributors | MIT | User interface of the config tool, bundled into the .exe |
 
@@ -368,7 +368,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## Barlow (Barlow Condensed)
+## Barlow Condensed and Barlow Semi Condensed
 
 <https://github.com/jpt/barlow>
 

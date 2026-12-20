@@ -45,10 +45,9 @@ namespace Chaos::StreamOverlay
 			if (config.showVotePanel && vote.shown && !vote.options.empty()) {
 				auto& panel = state["vote"];
 				panel["round"] = vote.round;
-				panel["total"] = vote.totalVotes;
-				panel["link"] = vote.link == HUDLink::kConnected ? "connected" : vote.link == HUDLink::kRetrying ? "retrying" : "connecting";
+				panel["right"] = config.votePanelRight;
 				for (const auto& option : vote.options) {
-					panel["options"].push_back({ { "number", option.number }, { "name", option.name }, { "votes", option.votes } });
+					panel["options"].push_back({ { "number", option.number }, { "name", option.name } });
 				}
 			}
 			return state;
