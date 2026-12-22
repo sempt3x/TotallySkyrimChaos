@@ -31,10 +31,15 @@ namespace Chaos
 			}
 		}
 
-		std::optional<int> ParseInt(const std::string& a_value)
+		std::optional<int> ParseInt(const std::string& a_value, bool a_strictDecimal = false)
 		{
 			try {
-				return std::stoi(a_value, nullptr, 0);  // accepts 120 and 0x78
+				std::size_t end{};
+				const int value = std::stoi(a_value, &end, a_strictDecimal ? 10 : 0);
+				if (a_strictDecimal && end != a_value.size()) {
+					return std::nullopt;
+				}
+				return value;
 			} catch (...) {
 				return std::nullopt;
 			}
@@ -156,6 +161,8 @@ namespace Chaos
 					instantDisplayTime = std::max(1.0f, ParseFloat(value).value_or(instantDisplayTime));
 				} else if (key == "bstartenabled") {
 					startEnabled = ParseBool(value).value_or(startEnabled);
+				} else if (key == "btriggercircles") {
+					triggerCircles = ParseBool(value).value_or(triggerCircles);
 				} else if (key == "slanguage") {
 					language = ParseLanguage(value);
 				} else if (key == "ichaosinscenes") {
@@ -169,10 +176,16 @@ namespace Chaos
 				                 key == "stestmode"     ? &hotkeyTest :
 				                 key == "stwitchlogin"  ? &hotkeyLogin :
 				                 key == "sstreamermode" ? &hotkeyStreamerMode :
+				                 key == "splayerreset"  ? &hotkeyPlayerReset :
 				                                          nullptr;
 				if (target) {
 					if (const auto hotkey = Hotkey::Parse(value)) {
-						*target = *hotkey;
+						if (target == &hotkeyPlayerReset && hotkey->IsQuickSaveOrLoad()) {
+							logger::warn("INI: F5 and F9 are reserved, disabling player reset");
+							*target = {};
+						} else {
+							*target = *hotkey;
+						}
 					} else {
 						logger::warn("INI: unknown key '{}' for {}, keeping {}", value, key, target->DisplayName());
 					}
@@ -187,6 +200,8 @@ namespace Chaos
 					}
 				} else if (key == "bproportionalvoting") {
 					proportionalVoting = ParseBool(value).value_or(proportionalVoting);
+				} else if (key == "ivoteeffectcount") {
+					voteEffectCount = std::clamp(ParseInt(value, true).value_or(3), 2, 8);
 				} else if (key == "brandomeffectoption") {
 					randomEffectOption = ParseBool(value).value_or(randomEffectOption);
 				} else if (key == "balternatevotenumbers") {
@@ -235,16 +250,18 @@ namespace Chaos
 		}
 
 		const auto gameLanguage = GameLanguage();
+		logger::info("Trigger circles: {}", triggerCircles ? "on" : "off");
 		english = language == "en" || (language == "auto" && gameLanguage != "german");
 		logger::info("Language: {} (sLanguage = {}, game language '{}')", english ? "English" : "German", language, gameLanguage);
 
 		logger::info("Config loaded: interval {}s, timed {}s, short {}s, {} effect overrides, scenes: {}",
 			effectInterval, timedDuration, shortDuration, effectWeights.size(),
 			chaosInScenes == 0 ? "pause" : chaosInScenes == 1 ? "safe effects only" : "all effects");
-		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}], streamer mode [{}]",
-			hotkeyToggle.DisplayName(), hotkeyNext.DisplayName(), hotkeyTest.DisplayName(), hotkeyLogin.DisplayName(), hotkeyStreamerMode.DisplayName());
+		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}], streamer mode [{}], player reset [{}]",
+			hotkeyToggle.DisplayName(), hotkeyNext.DisplayName(), hotkeyTest.DisplayName(), hotkeyLogin.DisplayName(),
+			hotkeyStreamerMode.DisplayName(), hotkeyPlayerReset.DisplayName());
 		if (VotingEnabled()) {
-			logger::info("Twitch voting: channel #{}, {} voting{}{}", twitchChannel,
+			logger::info("Twitch voting: channel #{}, up to {} effects, {} voting{}{}", twitchChannel, voteEffectCount,
 				proportionalVoting ? "proportional" : "majority",
 				randomEffectOption ? ", random-effect option" : "",
 				randomVoteNumbers ? ", random numbers" : alternateVoteNumbers ? ", alternating numbers" : ", fixed numbers");

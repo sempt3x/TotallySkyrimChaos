@@ -52,6 +52,30 @@ namespace ChaosConfig.Core
 			}
 		}
 
+		// In MO2 the archive root is two levels above SKSE\Plugins. For a manually
+		// selected INI elsewhere, stay in its directory instead of guessing a parent.
+		public static string ModFolder(string a_pluginsFolder)
+		{
+			var plugins = new DirectoryInfo(a_pluginsFolder);
+			if (plugins.Name.Equals("Plugins", StringComparison.OrdinalIgnoreCase) &&
+				plugins.Parent?.Name.Equals("SKSE", StringComparison.OrdinalIgnoreCase) == true) {
+				return plugins.Parent.Parent.FullName;
+			}
+			return plugins.FullName;
+		}
+
+		public static string[] MissingModFiles(string a_pluginsFolder)
+		{
+			string[] files = {
+				"TotallySkyrimChaos.dll", IniName, @"TotallySkyrimChaos\OBS.html",
+				@"TotallySkyrimChaos\Fonts\BarlowCondensed-Regular.ttf",
+				@"TotallySkyrimChaos\Fonts\BarlowCondensed-Medium.ttf",
+				@"TotallySkyrimChaos\Fonts\BarlowCondensed-Bold.ttf",
+				@"TotallySkyrimChaos\Fonts\BarlowSemiCondensed-ExtraBold.ttf",
+			};
+			return files.Where(file => !File.Exists(Path.Combine(a_pluginsFolder, file))).ToArray();
+		}
+
 		/// <summary>
 		/// Where the plugin keeps the Twitch login: Documents\My Games\&lt;game&gt;\SKSE (same as the SKSE log).
 		/// Steam uses "Skyrim Special Edition", GOG "Skyrim Special Edition GOG": take the one the mod already uses.

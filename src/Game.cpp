@@ -1,6 +1,9 @@
 #include "Game.h"
 
 #include "CrashLog.h"
+#include "Effects/EffectConflicts.h"
+#include "Effects/LastingChanges.h"
+#include "Effects/PlayerState.h"
 
 namespace Chaos::Game
 {
@@ -65,6 +68,81 @@ namespace Chaos::Game
 	{
 		const auto controls = RE::ControlMap::GetSingleton();
 		return controls && controls->IsMovementControlsEnabled() && controls->IsFightingControlsEnabled();
+	}
+
+	bool CanTravelOnFoot()
+	{
+		const auto player = Player();
+		return player && player->GetParentCell() && AreGameplayControlsEnabled() &&
+		       !player->IsOnMount() && !player->IsInKillMove() && !player->IsInRagdollState() &&
+		       player->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal;
+	}
+
+	void RefillResource(RE::ActorValue a_resource)
+	{
+		const auto player = Player();
+		const auto damage = player->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, a_resource);
+		if (const auto missing = ResourceAdjustment(damage, ResourceChange::kRefill); missing > 0.0f) {
+			player->AsActorValueOwner()->RestoreActorValue(a_resource, missing);
+		}
+	}
+
+	bool SetGodMode(bool a_enabled)
+	{
+		if (!Player() && a_enabled) {
+			return false;
+		}
+		// In AE 1.7.104 this is a free function. It stores CL into the exact flag
+		// read by IsGodMode (ID 404238). The bundled member wrapper passes 'this'
+		// in RCX and the requested bool in DL, which the game never reads.
+		static const REL::Relocation<void(bool)> setMode{ REL::ID(40500) };
+		const auto success = SetGodModeChecked(a_enabled, RE::PlayerCharacter::IsGodMode,
+			setMode.get(),
+			[] {
+				if (Player() && !IsWorldUnloading()) {
+					logger::warn("God mode unchanged after native call, trying TGM");
+					RunConsoleCommand("tgm");
+				}
+			});
+		if (success) {
+			logger::info("God mode verified {}", a_enabled ? "on" : "off");
+		} else {
+			logger::warn("God mode still {} after request", a_enabled ? "off" : "on");
+		}
+		return success;
+	}
+
+	void ResetPlayerResources(bool a_invincibleEffect, bool a_finalCheck)
+	{
+		const auto player = Player();
+		if (!a_invincibleEffect && RE::PlayerCharacter::IsGodMode()) {
+			SetGodMode(false);
+		}
+
+		// Old refills added 100,000 points at a time. Leave wounds, base stats and temporary bonuses intact.
+		for (const auto resource : { RE::ActorValue::kHealth, RE::ActorValue::kStamina, RE::ActorValue::kMagicka }) {
+			const auto damage = player->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, resource);
+			const auto correction = ResourceAdjustment(damage, ResourceChange::kRemoveExcess);
+			if (correction < 0.0f && player->GetActorValueMax(resource) > 0.0f) {
+				player->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, resource, correction);
+				const auto remaining = player->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, resource);
+				logger::info("Load: actor value {} damage modifier {} -> {}", std::to_underlying(resource), damage, remaining);
+			}
+		}
+		const auto values = player->AsActorValueOwner();
+		const auto speed = values->GetActorValue(RE::ActorValue::kSpeedMult);
+		const auto modifier = player->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult);
+		if (const auto repair = SpeedRepair(speed, modifier); repair > 0.0f) {
+			values->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult, repair);
+			RefreshMovementSpeed(player);
+			logger::info("Load: repaired speed {} -> {}", speed, values->GetActorValue(RE::ActorValue::kSpeedMult));
+		}
+		if (a_finalCheck) {
+			logger::info("Load check: speed {}", values->GetActorValue(RE::ActorValue::kSpeedMult));
+			logger::info("Load check: god mode {}, Invincible effect {}, health {}/{}",
+				RE::PlayerCharacter::IsGodMode(), a_invincibleEffect,
+				player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth), player->GetActorValueMax(RE::ActorValue::kHealth));
+		}
 	}
 
 	void RunConsoleCommand(const std::string& a_command, RE::TESObjectREFR* a_target)
@@ -173,6 +251,7 @@ namespace Chaos::Game
 			float                 remaining;
 			std::string_view      effect;  // effect IDs are string literals
 			std::function<void()> task;
+			bool                  startsCombat{};
 		};
 		std::vector<DeferredTask> g_deferred;
 	}
@@ -268,7 +347,14 @@ namespace Chaos::Game
 
 	bool IsWorldUnloading() { return g_worldUnloading; }
 
-	void AttackPlayerWhenReady(RE::Actor* a_actor)
+	bool HasConflictingAttack(const EffectInfo& a_candidate)
+	{
+		return std::ranges::any_of(g_deferred, [&](const DeferredTask& task) {
+			return task.startsCombat && PreventsAttack(a_candidate, task.effect);
+		});
+	}
+
+	void AttackPlayerWhenReady(RE::Actor* a_actor, std::string_view a_effectID)
 	{
 		if (!a_actor) {
 			return;
@@ -277,13 +363,13 @@ namespace Chaos::Game
 		// turning it against every bystander (keeps quest NPCs alive).
 		a_actor->AsActorValueOwner()->SetActorValue(RE::ActorValue::kAggression, 1.0f);
 		auto handle = a_actor->GetHandle();
-		RunLater(0.75f, [handle]() {
+		g_deferred.push_back({ 0.75f, a_effectID, [handle]() {
 			const auto actor = handle.get();
 			const auto player = Player();
 			if (actor && player && actor->Is3DLoaded() && !actor->IsDead()) {
 				actor->StartCombat(player);
 			}
-		});
+		}, true });
 	}
 
 	void BuildPools()

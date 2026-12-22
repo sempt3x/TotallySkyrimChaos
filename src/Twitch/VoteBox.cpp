@@ -1,6 +1,7 @@
 #include "Twitch/VoteBox.h"
 
 #include <algorithm>
+#include <charconv>
 #include <numeric>
 
 namespace Chaos
@@ -16,10 +17,12 @@ namespace Chaos
 		std::lock_guard lock(_lock);
 		std::vector<int> numbers;
 		if (a_mode == VoteNumberMode::kRandom) {
-			// Up to four choices leave at least five unused digits for the next round.
-			for (int digit = 1; digit <= 9; ++digit) {
-				if (std::ranges::find(_numbers, digit) == _numbers.end()) {
-					numbers.push_back(digit);
+			// Preserve 1-9 for small ballots. Even after a larger round, never
+			// run out of unused numbers and pad the ballot with zeroes.
+			const int limit = std::max({ 9, 2 * a_groupSize, static_cast<int>(_numbers.size() + a_optionCount) });
+			for (int number = 1; number <= limit; ++number) {
+				if (std::ranges::find(_numbers, number) == _numbers.end()) {
+					numbers.push_back(number);
 				}
 			}
 			std::ranges::shuffle(numbers, a_rng);
@@ -54,10 +57,12 @@ namespace Chaos
 		}
 		const auto last = a_message.find_last_not_of(" \t\r\n");
 		const auto text = a_message.substr(first, last - first + 1);
-		if (text.size() != 1 || text.front() < '1' || text.front() > '9') {
+		int number{};
+		const auto end = text.data() + text.size();
+		const auto [ptr, error] = std::from_chars(text.data(), end, number);
+		if (error != std::errc{} || ptr != end || text.front() < '1' || text.front() > '9') {
 			return;
 		}
-		const int number = text.front() - '0';
 
 		std::lock_guard lock(_lock);
 		if (!_open) {

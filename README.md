@@ -73,17 +73,18 @@ double-click the .exe. Best used while the game is closed, because changes take 
 
 | Page | Contents |
 |---|---|
-| General | Language (Deutsch/English), time between effects, effect durations, chaos active right away, scenes, log folder |
+| General | Language (Deutsch/English), timing, chaos on load, trigger circles, scenes, log folder |
 | Effects | Turn every effect on or off and weight it, with its share in percent |
 | Keys | Click a key and press the new one; warns about F5/F9, duplicates and game keys |
-| Twitch | Channel, voting mode, vote numbers, chat messages, **"Sign in with Twitch"**, own Client ID |
+| Twitch | Channel, effects per vote, voting mode, vote numbers, chat messages, **"Sign in with Twitch"**, own Client ID |
 | Display | Streamer mode, size, timer bar, effect list, vote panel, font, bar colour |
+| [Installation](docs/images/config-installation.png) | MO2 setup and updates, open the mod folder, check for the DLL, INI, OBS page and fonts |
 
 | ![Config tool: General page](docs/images/config-general.png) | ![Config tool: Effects page](docs/images/config-effects.png) |
 |---|---|
 | *General:* language, timing, scenes | *Effects:* turn on/off and weight every effect |
 | ![Config tool: Twitch page](docs/images/config-twitch.png) | ![Config tool: Display page](docs/images/config-display.png) |
-| *Twitch:* channel, voting mode, chat messages | *Display:* size, bars, font and colour |
+| *Twitch* shows eight effects plus the random choice | *Display:* size, bars, font and colour |
 
 **Save** (or Ctrl+S) writes to `SKSE\Plugins\TotallySkyrimChaos.ini`. Comments and the order of the INI are kept,
 only the lines you changed are touched. The tool is a single .exe (WPF on .NET 10, runtime included), so nothing
@@ -124,6 +125,7 @@ On the right the choices appear above the active effects. The corresponding `[UI
 | **End** | Pause / resume chaos |
 | **Page Down** | Trigger the next effect right away (ends a running vote) |
 | **Page Up** | Test mode: trigger all effects one after another |
+| **Ctrl+F8** | Reset the player and camera, including after death before the loading screen |
 | **Insert** | Twitch: sign in again / switch account (only with chat messages) |
 | **Ctrl+F10** | Switch the chaos HUD between the game and [OBS only](#streamer-mode-in-obs) for this session |
 
@@ -131,11 +133,37 @@ The keys can be changed by name in `SKSE\Plugins\TotallySkyrimChaos.ini` under `
 `sNextEffect = Ctrl+N` or `sTestMode = none`. F5 and F9 are quicksave and quickload in Skyrim, so don't use them.
 The keys do nothing while the console (`~`) is open.
 
+### Reset player
+
+Press **Ctrl+F8** on foot to end active chaos effects, cancel delayed repeats and refill health, stamina
+and magicka. After death, press it **before Skyrim starts loading a save**. The mod revives the existing
+character with inventory reset disabled. *Stripped Bare* returns the items it stored. Items already dropped,
+spent or destroyed stay that way.
+
+The mod uses a recent nearby spot where you stood on the ground in the same cell, if available.
+It restores the last normal first- or third-person view and checks the camera again after the transition.
+The shortcut also works while chaos is paused. It does not save, reload or end a Twitch vote.
+Changing saves cancels the reset. Try it on a separate save first.
+
+Change or clear the shortcut under **Keys → Reset player** or set `sPlayerReset` under `[Hotkeys]`.
+F5 and F9 are reserved, including with modifiers.
+
+### Invisible trigger circles
+
+Turn on **General → Trigger circles → Enable invisible trigger circles** in the config tool and restart Skyrim.
+This is **off by default**, including with an older INI. The switch is `bTriggerCircles = 1` under `[General]`.
+
+The mod randomly places invisible circles outdoors, including in cities. Entering or running through one
+starts an extra effect from your enabled effects. The current Twitch vote stays open. Each circle triggers once.
+Loading a save generates new locations. Circles are inactive while chaos is paused, during scripted scenes
+and in interiors.
+
 ### Twitch voting
 
 1. Enter the channel name in the INI under `[Twitch]`: `sChannel = yourchannel`
-2. Start the game. Three numbered effects appear on the selected side.
-3. Type the digit shown next to an effect into chat, by itself. Each viewer has one vote per round and can
+2. Under **Twitch → Effects per vote**, choose **2 to 8** effects (default **3**). Save and start the game.
+   If fewer distinct effects are available, the list will be shorter.
+3. Type the number shown next to an effect into chat, by itself. Each viewer has one vote per round and can
    change it with a new message.
 4. When the timer at the top runs out, the winner starts (ties are decided by chance) and a new vote begins.
 
@@ -148,15 +176,20 @@ Options in `[Twitch]`:
 | Setting | Effect |
 |---|---|
 | `bProportionalVoting = 1` | Chance matches the share of votes instead of "majority wins" |
-| `bRandomEffectOption = 1` | Adds “Random effect” as a fourth choice |
-| `bAlternateVoteNumbers = 1` | Alternates 1–3 and 4–6, or 1–4 and 5–8 with four choices |
-| `bRandomVoteNumbers = 1` | Draws digits from 1–9, excluding the previous round’s digits. Overrides alternating numbers |
+| `iVoteEffectCount = 3` | Offers up to 3 named effects per round. Choose a value from 2 to 8 |
+| `bRandomEffectOption = 1` | Adds “Random effect” to the configured choices, for a maximum of 9 options |
+| `bAlternateVoteNumbers = 1` | Alternates two groups of numbers, e.g. 1–6 and 7–12 with six choices |
+| `bRandomVoteNumbers = 1` | Skips the previous round’s numbers. Draws from 1–9 for up to four choices and up to twice the configured number of choices for larger votes. Overrides alternating numbers |
 
 Under **Twitch → Vote numbers**, choose **Fixed**, **Alternating** or **Random**. New configurations use
 **Alternating**. Both changing modes ignore late votes from the previous round. An older INI with
-`bAlternateVoteNumbers = 0` keeps fixed numbers starting at 1 until you change it.
+`bAlternateVoteNumbers = 0` keeps fixed numbers starting at 1 until you change it. The preview includes
+the optional random choice. With eight effects plus that choice, the second group runs from **10 to 18**.
 
-Without a channel, the mod picks the effects itself as before.
+If an effect appears in two of the last three rounds, it sits out the next **two or three rounds** at random.
+All displayed effects count, even with zero votes. Each counts once per round. Without Twitch, the same rule
+applies to regular random draws. Extra circle effects and test mode do not advance the count. If no other
+effect can start, a resting one can return early. A weight of `0` still excludes an effect from these draws.
 
 #### Streamer mode in OBS
 
@@ -217,12 +250,12 @@ account. If no browser opens, the link is in the SKSE log.
 After changing the Client ID, the mod notices on the next start that the stored login belongs to the old Client ID
 and opens the login in the browser once.
 
-### Effects (62)
+### Effects (63)
 
 **Instant**
 
 A Dragon! Again?! · Ambush! · Angry Mob · Chicken Army · It's Raining Cheese · Instant Death ·
-Stripped Bare · Fast Travel to Nowhere · Where Am I? · Jail Time · Tripped Over Your Own Feet ·
+Fast Travel to Nowhere · Where Am I? · Jail Time · Tripped Over Your Own Feet ·
 Divine Mercy · 1000 Septims! · Ultimate Wealth · Tax Audit: Bankrupt · Butterfingers · FUS RO DAH! ·
 Sudden Weather Change · Every NPC Dies · Wild Beasts · Half the Wait · Twice the Wait ·
 5 Healing Potions · 5 Stamina Potions · 5 Magicka Potions · 5 Poison Bottles
@@ -230,13 +263,18 @@ Sudden Weather Change · Every NPC Dies · Wild Beasts · Half the Wait · Twice
 **Timed**
 
 Lydia Invasion · Speedrun · Snail's Pace · Moon Jump · Giant Dragonborn · Pocket-Sized · Frozen Solid ·
-Fisheye · Invincible · Slow Motion · Double Speed · Where's the HUD? · Peace, Love and Sweetrolls · Weather Disco ·
+Fisheye · Invincible · Invisible · Slow Motion · Double Speed · Where's the HUD? · Peace, Love and Sweetrolls · Weather Disco ·
 Earthquake · Giants and Dwarves · Off Balance · Teleport Terror · Slow Poison · Infinite Stamina · Infinite Magicka ·
 Reversed Keys · Swim Anywhere · Noclip · One Punch Man · Lag Spike · Fake Loading Screen · Black Screen ·
 White Screen · Double Trouble · NPCs Ignore You · Everyone Attacks You · Women Swarm You · Men Swarm You ·
-Battle Music · Run for Your Lives!
+Battle Music · Run for Your Lives! · Stripped Bare
 
 Each effect has a weight in the INI. A value of `0` removes it from the draw and voting.
+
+The mod skips effects that conflict with an active one. This also applies to test hotkeys, trigger circles
+and repeats. If a Twitch option becomes incompatible during the vote, the mod checks the next option when
+voting ends. If nothing fits, no effect starts. For example, **Fake Loading Screen** and **Reversed Keys**
+cannot run together. **Peace, Love and Sweetrolls** prevents new ambushes.
 
 - Each potion or poison effect adds five bottles of a randomly chosen variety to your inventory for later use.
   **Double Trouble** gives you two stacks of five, which can be different varieties. You can adjust the four
@@ -254,13 +292,29 @@ Each effect has a weight in the INI. A value of `0` removes it from the draw and
   bindings. **Fake Loading Screen** blocks gameplay controls for six seconds while combat continues. Black and
   white screens leave controls available. All three cover the game in OBS mode too. **Lag Spike** simulates stutter
   with short bursts of slow motion.
+- **Fast Travel to Nowhere** picks one of 16 outdoor destinations using Skyrim's `coc` command, such as
+  `WhiterunOrigin`, `SolitudeOrigin` or `RiverwoodBridge`. It skips your current cell and the previous target.
 - **Where Am I?** picks a nearby reachable point. **Teleport Terror** jumps every 1.5 seconds for 12 seconds and
-  returns you to the start. **Noclip** toggles collision for 15 seconds. **Off Balance** repeatedly knocks you
+  returns you to the start. **Noclip** disables collision for 15 seconds. **Off Balance** repeatedly knocks you
   down without applying damage directly. Falls and enemies are still dangerous.
 - **Slow Poison** deals 3 damage per second. The two infinite resource effects continuously refill the respective
-  bar. **Swim Anywhere** uses animation events on land. Animation mods and camera perspective can affect what you see.
+  bar. **Swim Anywhere** plays the swimming animation on land and restarts it when you land after a jump.
+  Animation mods and camera perspective can affect what you see.
+- **Noclip** and **Swim Anywhere** resume after fast travel for the time left on their timers.
 - **Women Swarm You** and **Men Swarm You** direct nearby available adults around you. Their paths depend on
-  walkable ground. **NPCs Ignore You** reduces detection and interrupts attacks on you. Scripted behaviour can take priority.
+  walkable ground.
+- **Invincible** (`god_mode`) protects against damage. Its timer appears only after Skyrim confirms God Mode.
+  Opening menus and moving through doors keep protection active. **End** pauses it along with chaos.
+  While protected, you cannot roll **Slow Poison**, **Instant Death**, **Infinite Stamina** or **Infinite Magicka**.
+  If one of those timers is already running, **Invincible** waits until it ends before becoming eligible again.
+  Turning on God Mode with `tgm` ends those timers on the next gameplay tick. **5 Poison Bottles** remains available.
+- **Invisible** (`invisible`) hides you from NPCs and
+  silences movement for the normal duration (90 seconds by default). Opening doors, picking up items and
+  attacking, including a sneak kill, leave the effect running. You may still see a faint outline of your character.
+- **NPCs Ignore You** (`ignored`) blocks detection, interrupts attacks on you and prevents new bounties for
+  the short duration (30 seconds by default). Existing bounties remain, and you can still pay them off.
+  It runs separately from **Invisible** and **Jail Time**. A quest can still force a reaction. Deaths,
+  stolen item ownership and quest consequences persist.
 - **Everyone Attacks You** provokes nearby NPCs for 15 seconds. When the effect ends, previously friendly NPCs
   stop attacking and resume their routines. New bounties incurred during this window are removed in each hold.
   Pre-existing bounties and enemies remain. Deaths and quest consequences are permanent.
@@ -275,12 +329,21 @@ config tool or give it a positive weight in the INI. *All on* skips it. It targe
 by Skyrim, including quest NPCs. Unloaded NPCs outside the process lists are beyond its reach. *One Punch Man*
 can also kill quest NPCs with a single melee hit. Deaths can permanently break quests.
 
-- *Stripped Bare* (`clear_inventory`) permanently removes normal inventory including worn gear. Quest items and
-  hidden items remain. Deaths, money changes, jail consequences and inventory losses survive saving.
+- *Stripped Bare* (`clear_inventory`) stores your inventory for the short effect duration (30 seconds by default).
+  You get the original items back, including equipped gear, favorites and number keys. You keep anything you
+  pick up during the effect. Quest items and hidden items stay with you. If the mod cannot find a matching
+  variant, it skips that selection. Other copies keep their own equipment, favorite and hotkey settings.
+- If you save during *Stripped Bare*, keep the matching SKSE co-save and the mod installed. Loading that save
+  returns the stored items after the loading screen. Earlier versions deleted items permanently and cannot
+  recover them from an affected save.
 - Chaos pauses during character creation and by default during scripted scenes. For `iChaosInScenes`, use `1`
   for a limited selection or `2` for all effects, which can break quests.
 - The SKSE co-save records temporary changes such as speed, clones and the start of *Teleport Terror*.
   The mod undoes these changes about two seconds after loading.
+- When you start a new game or load a save (including **F9**), the mod checks God Mode immediately and
+  again over the first five seconds of gameplay. It turns off manual God Mode even if chaos is paused.
+  A new **Invincible** effect can still run. The mod also removes excess health, stamina and magicka from
+  earlier refills. Missing points, base stats and equipment bonuses stay unchanged.
 
 ### Testing
 
@@ -292,8 +355,25 @@ can also kill quest NPCs with a single melee hit. Deaths can permanently break q
    *Every NPC Dies*, which requires explicit activation. Test pausing with **End** and saving during *Teleport Terror*.
 5. Enter your Twitch channel, type a displayed number in chat and switch with **Ctrl+F10**. Check that the
    numbers, names and position match in the OBS preview and that the chosen effect starts when the timer expires.
+6. Look for `Vote #` in the log to check which effects were offered, and `random_teleport: coc` for the
+   destination. With circles enabled, explore outdoors and look for `Trigger circle:` when an extra effect starts.
+7. Test **Ctrl+F8** while alive and just after death, once in each camera view. Check movement, camera switching,
+   equipped gear, favorites and enchanted items. Look for `Player reset:` in the log.
+8. For a targeted test, enable just one effect in the config tool and press **Page Down**. With **Invisible**,
+   cross a loading door, loot a container and make a sneak kill. Check detection again after the timer expires.
+9. With **NPCs Ignore You**, test theft and assault in sight of a guard, with and without a prior bounty.
+   Compare both balances before and after the effect. Repeat with **F5** and **F9** during the effect.
+10. With **Invincible**, look for `God mode verified on` before `Started ... god_mode`. Check health after a hit
+    and after going through a loading door. Pause and resume with **End**. Verify that damage works again after
+    `God mode verified off` at expiry and after reloading a save with **F9**.
+11. Enable only **Invincible** and **Slow Poison**. Press **Page Down** several times. Only one timer should run.
+    During **Slow Poison**, turn on `tgm`, close the console and check that the timer disappears. Turn `tgm` off
+    and check that poison damage does not resume.
+12. Equip two copies of the same weapon with different enchantments and number keys. Pick up a plain copy
+    during **Stripped Bare**. Check both hands, enchantments, favorites and number keys after the effect.
+    Repeat with **F5** and **F9** during the effect. Look for `clear_inventory: skipped selection` in the log.
 
-After configuring CMake you can test voting, OBS, configuration and crash reporting without Skyrim.
+After configuring CMake you can test effect logic, voting, OBS, configuration and crash reporting without Skyrim.
 
 ```powershell
 cmake --build build --config Release --target TSCVotingTests TSCCrashLogTests
@@ -322,7 +402,10 @@ and any other installed crash logger. The mod forwards the exception to the prev
 ```
 src/
   main.cpp              SKSE entry point, messages (data loaded, save loaded)
-  Controller.*          Timer, weighted random pick, vote rounds, hotkeys, co-save
+  Controller.*          Timer, vote rounds, hotkeys, co-save
+  EffectSelection.h     Weighted draws and cooldowns for repeated choices
+  TriggerCircles.h      Outdoor circle locations and movement checks
+  PlayerReset.*         Recovery after death, ground position and camera
   Hotkey.*              Key names from the INI ("Page Down", "Ctrl+K", "Bild ab", ...)
   Lang.h                German/English: Tr("deutsch", "english")
   Twitch/
@@ -340,8 +423,10 @@ src/
   Effects/
     Effect.h            Base class
     SpawnEffects.cpp    Dragon, monsters, mob, chickens, cheese, Lydia
-    PlayerEffects.cpp   Death, inventory, wealth, balance, speed, size, FOV
+    PlayerEffects.cpp   Death, wealth, balance, speed, size, FOV
+    InventoryEffect.cpp Temporary storage, equipment and favorites
     ActorEffects.cpp    Resources, poison, NPCs, combat, animations
+    Stealth.*           Player detection, invisibility, movement noise and bounties
     ControlEffects.cpp  Input, screens, lag, double effects
     TravelEffects.cpp   Local teleports, jail, noclip
     WorldEffects.cpp    Fus Ro Dah, weather, slow motion, HUD, pacifism, earthquake, ...
@@ -474,17 +559,18 @@ Im Mod-Ordner liegt **`TotallySkyrimChaos-Konfig.exe`**. In MO2: Rechtsklick auf
 
 | Seite | Inhalt |
 |---|---|
-| Allgemein | Sprache (Deutsch/English), Zeit zwischen Effekten, Effektdauern, Chaos sofort aktiv, Szenen, Log-Ordner |
+| Allgemein | Sprache (Deutsch/English), Zeiten, Chaos beim Laden, Triggerkreise, Szenen, Log-Ordner |
 | Effekte | jeden Effekt an/aus schalten und gewichten, mit Anteil in Prozent |
 | Tasten | Taste anklicken und neue Taste drücken; warnt bei F5/F9, doppelten und Spieltasten |
-| Twitch | Kanal, Abstimmungsart, Abstimmungszahlen, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
+| Twitch | Kanal, Effekte pro Abstimmung, Abstimmungsart, Abstimmungszahlen, Chatnachrichten, **„Mit Twitch anmelden“**, eigene Client-ID |
 | Anzeige | Streamer-Modus, Größe, Timer-Leiste, Effektliste, Abstimmungsfeld, Schrift, Farbe der Leisten |
+| [Installation](docs/images/config-installation.png) | Anleitung für MO2 und Updates, Mod-Ordner öffnen, DLL, INI, OBS-Seite und Schriften auf Vollständigkeit prüfen |
 
 | ![Konfig-Tool: Seite Allgemein](docs/images/config-general.png) | ![Konfig-Tool: Seite Effekte](docs/images/config-effects.png) |
 |---|---|
 | *Allgemein:* Sprache, Zeiten, Szenen | *Effekte:* jeden Effekt an/aus schalten und gewichten |
 | ![Konfig-Tool: Seite Twitch](docs/images/config-twitch.png) | ![Konfig-Tool: Seite Anzeige](docs/images/config-display.png) |
-| *Twitch:* Kanal, Abstimmungsart, Chatnachrichten | *Anzeige:* Größe, Leisten, Schrift und Farbe |
+| *Twitch* zeigt acht Effekte plus Zufallsoption | *Anzeige:* Größe, Leisten, Schrift und Farbe |
 
 Die Screenshots zeigen das Tool auf Englisch. Auf Deutsch sieht es genauso aus.
 
@@ -532,6 +618,7 @@ unter `[UI]` (`0` für links, `1` für rechts).
 | **Ende** | Chaos pausieren / fortsetzen |
 | **Bild ab** | Sofort den nächsten Effekt auslösen (beendet eine laufende Abstimmung) |
 | **Bild auf** | Testmodus: alle Effekte der Reihe nach auslösen |
+| **Strg+F8** | Spieler und Kamera zurücksetzen, auch nach dem Tod vor dem Ladebildschirm |
 | **Einfg** | Twitch: neu anmelden / Konto wechseln (nur mit Chatnachrichten) |
 | **Strg+F10** | Für diese Spielsitzung zwischen der Chaos-Anzeige im Spiel und [nur in OBS](#streamer-modus-in-obs) wechseln |
 
@@ -539,11 +626,39 @@ Die Tasten lassen sich in `SKSE\Plugins\TotallySkyrimChaos.ini` unter `[Hotkeys]
 `sToggle = F7`, `sNextEffect = Strg+N` oder `sTestMode = keine`. F5 und F9 sind in Skyrim Schnellspeichern
 und Schnellladen, die solltest du nicht verwenden. In der Konsole (`^`) reagieren die Tasten nicht.
 
+### Spieler zurücksetzen
+
+Drücke zu Fuß **Strg+F8**, um laufende Chaos-Effekte und ausstehende Wiederholungen zu beenden und
+Gesundheit, Ausdauer und Magicka aufzufüllen. Drücke die Kombination nach dem Tod **vor dem automatischen
+Laden**. Die Mod belebt die vorhandene Figur wieder, ohne ihr Inventar zurückzusetzen. *Nackter Wahnsinn*
+gibt die eingelagerten Gegenstände zurück. Bereits weggeworfene, verbrauchte oder zerstörte Dinge bleiben weg.
+
+Falls möglich, setzt die Mod dich an eine nahe Stelle in derselben Zelle zurück, an der du zuletzt auf dem
+Boden standest. Sie stellt die letzte normale Ego- oder Außenansicht wieder her und prüft die Kamera nach
+dem Übergang erneut. Die Taste funktioniert auch bei pausiertem Chaos. Sie speichert und lädt keinen Spielstand.
+Eine Twitch-Abstimmung bleibt offen. Beim Wechsel des Spielstands bricht der Reset ab.
+Teste das zuerst mit einem separaten Spielstand.
+
+Unter **Tasten → Spieler zurücksetzen** kannst du die Kombination ändern oder löschen. In der INI heißt sie
+`sPlayerReset` unter `[Hotkeys]`. F5 und F9 bleiben auch mit Zusatztasten gesperrt.
+
+### Unsichtbare Triggerkreise
+
+Wähle im Konfig-Tool **Allgemein → Triggerkreise → Unsichtbare Triggerkreise aktivieren** und starte Skyrim neu.
+Die Funktion ist **standardmäßig aus**, auch mit einer älteren INI. Der Schalter entspricht
+`bTriggerCircles = 1` unter `[General]`.
+
+Die Mod verteilt unsichtbare Kreise zufällig im Freien, auch in Städten. Wenn du einen Kreis betrittst oder
+durchläufst, startet ein zusätzlicher Effekt aus deiner aktivierten Auswahl. Die Twitch-Abstimmung läuft weiter.
+Nach erfolgreicher Auslösung ist der Kreis verbraucht. Beim Laden eines Spielstands verteilt die Mod die Kreise
+neu. Bei pausiertem Chaos, während geskripteter Szenen und in Innenräumen bleiben sie inaktiv.
+
 ### Twitch-Abstimmung
 
 1. In der INI unter `[Twitch]` den Kanalnamen eintragen: `sChannel = deinkanal`
-2. Spiel starten. Auf der gewählten Seite erscheinen drei nummerierte Effekte.
-3. Wer abstimmt, schreibt die angezeigte Ziffer neben dem gewünschten Effekt allein in den Chat.
+2. Unter **Twitch → Effekte pro Abstimmung** zwischen **2 und 8** Effekten wählen (Standard **3**).
+   Speichern und das Spiel starten. Sind weniger unterschiedliche Effekte verfügbar, fällt die Auswahl kleiner aus.
+3. Wer abstimmt, schreibt die angezeigte Zahl neben dem gewünschten Effekt allein in den Chat.
    Jeder Zuschauer hat eine Stimme pro Runde und kann sie durch eine neue Nachricht ändern.
 4. Läuft der Timer oben ab, startet der Gewinner (bei Gleichstand entscheidet der Zufall) und eine neue
    Abstimmung beginnt.
@@ -557,16 +672,22 @@ Optionen in `[Twitch]`:
 | Einstellung | Wirkung |
 |---|---|
 | `bProportionalVoting = 1` | Chance entspricht dem Stimmenanteil statt „Mehrheit gewinnt“ |
-| `bRandomEffectOption = 1` | Ergänzt „Zufälliger Effekt“ als vierte Auswahl |
-| `bAlternateVoteNumbers = 1` | Wechselt zwischen 1–3 und 4–6, bei vier Optionen zwischen 1–4 und 5–8 |
-| `bRandomVoteNumbers = 1` | Zieht Ziffern aus 1–9 ohne die der letzten Runde. Hat Vorrang vor dem Wechsel |
+| `iVoteEffectCount = 3` | Bietet pro Runde bis zu 3 benannte Effekte an. Einstellbar von 2 bis 8 |
+| `bRandomEffectOption = 1` | Ergänzt „Zufälliger Effekt“ zusätzlich zu den eingestellten Effekten, insgesamt bis zu 9 Optionen |
+| `bAlternateVoteNumbers = 1` | Wechselt zwischen zwei Zahlengruppen, zum Beispiel 1–6 und 7–12 bei sechs Optionen |
+| `bRandomVoteNumbers = 1` | Lässt die Zahlen der letzten Runde aus. Zieht bei bis zu vier Optionen aus 1–9, ab fünf bis zur doppelten Optionszahl. Hat Vorrang vor dem Wechsel |
 
 Unter **Twitch → Abstimmungszahlen** wählst du **Fest**, **Im Wechsel** oder **Zufällig**.
 Neue Konfigurationen nutzen **Im Wechsel**. Bei beiden wechselnden Varianten zählen verspätete Stimmen
 aus der vorigen Runde nicht mit. Eine ältere INI mit `bAlternateVoteNumbers = 0` behält feste Zahlen ab 1,
-bis du die Auswahl änderst.
+bis du die Auswahl änderst. Die Vorschau berücksichtigt auch „Zufälliger Effekt“. Bei acht Effekten plus
+Zufallsoption reicht die zweite Zahlengruppe von **10 bis 18**.
 
-Ist kein Kanal eingetragen, wählt die Mod die Effekte wie bisher selbst aus.
+Steht ein Effekt in zwei der letzten drei Runden zur Wahl, pausiert er für die nächsten **zwei oder drei Runden**.
+Die Länge der Pause bestimmt der Zufall. Jeder Vorschlag zählt einmal pro Runde, auch ohne Stimmen.
+Ohne Twitch gilt dieselbe Regel für die reguläre Zufallsauswahl. Triggerkreise und Testmodus zählen keine
+zusätzlichen Runden. Kann sonst kein Effekt starten, darf ein pausierter Effekt früher zurückkehren.
+Ein Gewicht von `0` schließt den Effekt weiterhin von der Auslosung aus.
 
 #### Streamer-Modus in OBS
 
@@ -628,12 +749,12 @@ benutzt (dann steht beim Autorisieren dein App-Name, und du hängst nicht an der
 Nach einem Wechsel der Client-ID erkennt die Mod beim nächsten Start, dass die gespeicherte Anmeldung zur alten
 Client-ID gehört, und öffnet einmal die Anmeldung im Browser.
 
-### Effekte (62)
+### Effekte (63)
 
 **Sofort**
 
 Ein Drache! Schon wieder?! · Hinterhalt! · Wütender Mob · Hühner-Armee · Käseregen · Sofort tot ·
-Nackter Wahnsinn · Schnellreise ins Ungewisse · Wo bin ich? · Knastleben · Über die eigenen Füße gestolpert ·
+Schnellreise ins Ungewisse · Wo bin ich? · Knastleben · Über die eigenen Füße gestolpert ·
 Göttliche Gnade · 1000 Septime! · Ultimativer Reichtum · Steuerprüfung: Bankrott · Butterfinger · FUS RO DAH! ·
 Wetterumschwung · Jeder NPC stirbt · Wilde Bestien · Halbe Wartezeit · Doppelte Wartezeit ·
 5 Heiltränke · 5 Ausdauertränke · 5 Magickatränke · 5 Giftfläschchen
@@ -641,13 +762,18 @@ Wetterumschwung · Jeder NPC stirbt · Wilde Bestien · Halbe Wartezeit · Doppe
 **Zeitgesteuert**
 
 Lydia-Invasion · Speedrun · Schneckentempo · Mondsprung · Riesen-Drachenblut · Taschenformat · Eingefroren ·
-Fischauge · Unverwundbar · Zeitlupe · Doppelte Geschwindigkeit · Wo ist das HUD? · Friede, Freude, Süßrolle ·
+Fischauge · Unverwundbar · Unsichtbar · Zeitlupe · Doppelte Geschwindigkeit · Wo ist das HUD? · Friede, Freude, Süßrolle ·
 Wetter-Disco · Erdbeben · Riesen und Zwerge · Gleichgewicht · Teleport-Terror · Schleichendes Gift ·
 Unendliche Ausdauer · Unendliche Magicka · Tasten vertauscht · Überall schwimmen · Noclip ·
 One Punch Man · Lag des Todes · Ladebildschirm · Schwarzer Bildschirm · Weißer Bildschirm · Doppelt hält besser ·
-NPCs ignorieren dich · Alle gegen dich · Frauenschwarm · Männerschwarm · Kampfmusik · Rette sich, wer kann!
+NPCs ignorieren dich · Alle gegen dich · Frauenschwarm · Männerschwarm · Kampfmusik · Rette sich, wer kann! · Nackter Wahnsinn
 
 Jeder Effekt hat eine Gewichtung in der INI. Bei `0` nimmt er weder an der Auslosung noch an der Abstimmung teil.
+
+Die Mod überspringt Effekte, die mit einem laufenden Effekt in Konflikt stehen. Das gilt auch für die
+Testtaste, Triggerkreise und Wiederholungen. Wird eine Twitch-Option während der Abstimmung unvereinbar,
+prüft die Mod bei der Auswertung die nächste Option. Passt kein Effekt, startet keiner. So laufen etwa
+**Ladebildschirm** und **Tasten vertauscht** getrennt. **Friede, Freude, Süßrolle** verhindert neue Hinterhalte.
 
 - Jeder Trank- oder Gifteffekt legt fünf Fläschchen einer zufällig gewählten Sorte ins Inventar. Du entscheidest,
   wann du sie benutzt. Mit **Doppelt hält besser** erhältst du zweimal fünf Fläschchen. Die Sorten können sich
@@ -665,16 +791,33 @@ Jeder Effekt hat eine Gewichtung in der INI. Bei `0` nimmt er weder an der Auslo
   am Ende gilt wieder die bisherige Belegung. **Ladebildschirm** sperrt die Spielsteuerung für sechs Sekunden,
   während der Kampf weiterläuft. Beim schwarzen und weißen Bildschirm kannst du weitersteuern. Alle drei verdecken
   das Spiel auch im OBS-Modus. **Lag des Todes** simuliert Ruckler durch kurze Zeitlupen.
+- **Schnellreise ins Ungewisse** wählt eines von 16 Zielen im Freien über Skyrims `coc`-Funktion,
+  etwa `WhiterunOrigin`, `SolitudeOrigin` oder `RiverwoodBridge`. Die aktuelle Zelle und das letzte Ziel fallen aus der Auswahl.
 - **Wo bin ich?** wählt einen erreichbaren Punkt in der Nähe. **Teleport-Terror** versetzt dich zwölf Sekunden
   lang alle 1,5 Sekunden und bringt dich am Ende zum Ausgangspunkt zurück. **Noclip** schaltet die Kollision
-  für 15 Sekunden um. Bei **Gleichgewicht** fällst du immer wieder um. Der Effekt selbst zieht dir keine
+  für 15 Sekunden aus. Bei **Gleichgewicht** fällst du immer wieder um. Der Effekt selbst zieht dir keine
   Lebenspunkte ab. Stürze und Gegner bleiben gefährlich.
 - **Schleichendes Gift** verursacht drei Schadenspunkte pro Sekunde. **Unendliche Ausdauer** und **Unendliche
   Magicka** füllen den jeweiligen Balken laufend auf. **Überall schwimmen** spielt an Land die Schwimmanimation
-  ab. Animationsmods und Kameraperspektive können die Darstellung beeinflussen.
+  ab und startet sie nach einem Sprung bei der Landung erneut. Animationsmods und Kameraperspektive können
+  die Darstellung beeinflussen.
+- **Noclip** und **Überall schwimmen** laufen nach einer Schnellreise für die verbleibende Zeit weiter.
 - **Frauenschwarm** und **Männerschwarm** lassen verfügbare erwachsene NPCs aus der Nähe um dich herumlaufen,
   soweit es das Gelände zulässt.
-  **NPCs ignorieren dich** erschwert deine Entdeckung und unterbricht Angriffe auf dich. Skripte können Vorrang haben.
+- **Unverwundbar** (`god_mode`) schützt vor Schaden. Der Timer erscheint erst, wenn Skyrim den God Mode bestätigt.
+  In Menüs und beim Wechsel durch Türen bleibt der Schutz erhalten. **Ende** pausiert ihn zusammen mit dem Chaos.
+  Während des Schutzes sind **Schleichendes Gift**, **Sofort tot**, **Unendliche Ausdauer** und **Unendliche
+  Magicka** gesperrt. Läuft bereits einer dieser Timer, kommt **Unverwundbar** erst nach dessen Ablauf wieder
+  infrage. Schaltest du den God Mode mit `tgm` ein, enden diese Timer, sobald das Spiel weiterläuft.
+  **5 Giftfläschchen** bleibt verfügbar.
+- **Unsichtbar** (`invisible`) verbirgt dich vor NPCs
+  und macht deine Schritte für die normale Dauer lautlos (standardmäßig 90 Sekunden). Auch wenn du durch eine Tür
+  gehst, Beute aufnimmst, angreifst oder jemanden heimlich tötest, bleibt die Tarnung aktiv. Du selbst kannst
+  noch schwache Umrisse deiner Figur sehen.
+- **NPCs ignorieren dich** (`ignored`) verhindert für die kurze Dauer (standardmäßig 30 Sekunden) die Entdeckung
+  und neues Kopfgeld. Angriffe auf dich werden unterbrochen. Bestehende Kopfgelder bleiben erhalten und du kannst
+  sie weiterhin bezahlen. Der Effekt läuft getrennt von **Unsichtbar** und **Knastleben**. Quests können weiterhin
+  Reaktionen auslösen. Todesfälle, die Kennzeichnung gestohlener Gegenstände und Questfolgen bleiben bestehen.
 - **Alle gegen dich** provoziert für 15 Sekunden NPCs in der Nähe. Danach beenden die zuvor friedlichen NPCs
   ihre Angriffe und nehmen ihren Alltag wieder auf. Die Mod entfernt in jedem Fürstentum das während dieser
   Zeit hinzugekommene Kopfgeld. Frühere Kopfgelder und Feindschaften bleiben bestehen. Todesfälle und
@@ -691,13 +834,23 @@ Er erfasst lebende NPCs, die Skyrim gerade verwaltet, einschließlich Questfigur
 der Prozesslisten erreicht er nicht. Auch *One Punch Man* kann Questfiguren mit einem Nahkampftreffer töten.
 Todesfälle können Quests dauerhaft unspielbar machen.
 
-- *Nackter Wahnsinn* (`clear_inventory`) entfernt das gesamte normale Inventar samt getragener Ausrüstung.
-  Questgegenstände und versteckte Gegenstände bleiben erhalten. Todesfälle, Geldänderungen, Haftfolgen und
-  Inventarverluste bleiben beim Speichern bestehen.
+- *Nackter Wahnsinn* (`clear_inventory`) lagert dein Inventar für die kurze Effektdauer aus (standardmäßig
+  30 Sekunden). Danach bekommst du die Originalgegenstände zurück. Die Mod legt die bisherige Ausrüstung
+  wieder an und stellt Favoriten und Zahlentasten wieder her. Neue Beute, Questgegenstände und versteckte
+  Gegenstände behältst du. Findet die Mod die gespeicherte Variante nicht mehr, überspringt sie diese
+  Zuordnung. Kein anderes Exemplar übernimmt dadurch die Hand, den Favoritenstatus oder die Zahlentaste.
+- Wenn du während *Nackter Wahnsinn* speicherst, behalte den zugehörigen SKSE-Co-Save und die Mod.
+  Beim Laden erhältst du die eingelagerten Gegenstände nach dem Ladebildschirm zurück. Gegenstände,
+  die ältere Versionen dauerhaft gelöscht haben, lassen sich aus diesem Spielstand nicht wiederherstellen.
 - In der Charaktererstellung und standardmäßig in geskripteten Szenen pausiert das Chaos. Mit `iChaosInScenes`
   kannst du in Szenen eine begrenzte Auswahl (`1`) oder alle Effekte (`2`) erlauben. Letzteres kann Quests zerstören.
 - Im SKSE-Co-Save merkt sich die Mod vorübergehende Änderungen wie Tempo, Klone und den Startpunkt von
   *Teleport-Terror*. Sie macht diese etwa zwei Sekunden nach dem Laden rückgängig.
+- Beim Spielstart und nach jedem Laden (auch **F9**) prüft die Mod den God Mode sofort und mehrmals in
+  den ersten fünf Spielsekunden. Sie schaltet auch einen manuell aktivierten God Mode aus, selbst wenn
+  das Chaos pausiert ist. Ein neu ausgelöster Effekt **Unverwundbar** bleibt aktiv. Hat ein Auffülleffekt
+  Gesundheit, Ausdauer oder Magicka über das Maximum erhöht, entfernt die Mod den Überschuss. Fehlende
+  Punkte, Grundwerte und Ausrüstungsboni bleiben unverändert.
 
 ### Testen
 
@@ -710,8 +863,27 @@ Todesfälle können Quests dauerhaft unspielbar machen.
    mit **Ende** und das Speichern während *Teleport-Terror*.
 5. Eigenen Twitch-Kanal eintragen, eine angezeigte Zahl im Chat schreiben und mit **Strg+F10** wechseln.
    In OBS Zahlen, Namen und Position prüfen und nach Ablauf des Timers den gewählten Effekt kontrollieren.
+6. Im Log zeigen `Vote #` die Vorschläge und `random_teleport: coc` das Teleportziel. Mit aktivierten Kreisen
+   im Freien umherlaufen und beim Start eines zusätzlichen Effekts nach `Trigger circle:` suchen.
+7. **Strg+F8** lebend und direkt nach dem Tod in beiden Perspektiven testen. Bewegung, Kamerawechsel, Ausrüstung,
+   Favoriten und verzauberte Gegenstände prüfen. Im Log nach `Player reset:` suchen.
+8. Für einen gezielten Test nur einen Effekt im Konfig-Tool aktivieren und **Bild ab** drücken. Mit **Unsichtbar**
+   durch eine Tür mit Ladebildschirm gehen, eine Truhe plündern und einen Schleichangriff mit Todesfolge ausführen.
+   Nach Ablauf des Timers die Erkennung erneut prüfen.
+9. Mit **NPCs ignorieren dich** vor einer Wache stehlen und jemanden angreifen, einmal mit und einmal ohne
+   bestehendes Kopfgeld. Beträge vor und nach dem Effekt vergleichen. Mit **F5** und **F9** während des Effekts wiederholen.
+10. Bei **Unverwundbar** muss im Log `God mode verified on` vor `Started ... god_mode` stehen. Lebenspunkte nach einem
+    Treffer und nach einer Tür mit Ladebildschirm prüfen. Mit **Ende** pausieren und fortsetzen. Nach Ablauf
+    (`God mode verified off`) und nach dem Schnellladen mit **F9** muss Schaden wieder möglich sein.
+11. Nur **Unverwundbar** und **Schleichendes Gift** aktivieren. Mehrmals **Bild ab** drücken. Es darf immer
+    nur ein Timer laufen. Während **Schleichendes Gift** mit `tgm` den God Mode einschalten und die Konsole
+    schließen. Der Gifttimer muss verschwinden. Nach erneutem `tgm` darf der Giftschaden nicht wieder einsetzen.
+12. Zwei unterschiedlich verzauberte Exemplare derselben Waffe anlegen und ihnen verschiedene Zahlentasten
+    zuweisen. Während **Nackter Wahnsinn** ein unverzaubertes Exemplar aufnehmen. Nach Ablauf beide Hände,
+    Verzauberungen, Favoriten und Tasten prüfen. Den Test mit **F5** und **F9** während des Effekts wiederholen.
+    Im Log zeigt `clear_inventory: skipped selection` eine übersprungene Zuordnung an.
 
-Nach der CMake-Konfiguration kannst du Abstimmung, OBS-Ausgabe, Einstellungen und Absturzberichte ohne Skyrim testen.
+Nach der CMake-Konfiguration kannst du Effektlogik, Abstimmung, OBS-Ausgabe, Einstellungen und Absturzberichte ohne Skyrim testen.
 
 ```powershell
 cmake --build build --config Release --target TSCVotingTests TSCCrashLogTests
@@ -742,7 +914,10 @@ Fehler an den vorherigen Handler weiter.
 ```
 src/
   main.cpp              SKSE-Einstiegspunkt, Nachrichten (Daten geladen, Spielstand geladen)
-  Controller.*          Timer, gewichtete Zufallsauswahl, Abstimmungsrunden, Hotkeys, Co-Save
+  Controller.*          Timer, Abstimmungsrunden, Hotkeys, Co-Save
+  EffectSelection.h     Gewichtete Auswahl und Pausen bei Wiederholungen
+  TriggerCircles.h      Verteilung und Betreten der Kreise im Freien
+  PlayerReset.*         Wiederbelebung, Bodenposition und Kamera
   Hotkey.*              Tastennamen aus der INI ("Bild ab", "Strg+K", "Page Down", ...)
   Lang.h                Deutsch/Englisch: Tr("deutsch", "english")
   Twitch/
@@ -760,8 +935,10 @@ src/
   Effects/
     Effect.h            Basisklasse
     SpawnEffects.cpp    Drache, Monster, Mob, Hühner, Käse, Lydia
-    PlayerEffects.cpp   Tod, Inventar, Reichtum, Gleichgewicht, Tempo, Größe, FOV
+    PlayerEffects.cpp   Tod, Reichtum, Gleichgewicht, Tempo, Größe, FOV
+    InventoryEffect.cpp Zwischenlagerung, Ausrüstung und Favoriten
     ActorEffects.cpp    Ressourcen, Gift, NPCs, Kampf, Animationen
+    Stealth.*           Spielererkennung, Unsichtbarkeit, Bewegungsgeräusche und Kopfgeld
     ControlEffects.cpp  Steuerung, Bildschirme, Lag, doppelte Effekte
     TravelEffects.cpp   Lokale Teleports, Gefängnis, Noclip
     WorldEffects.cpp    Fus Ro Dah, Wetter, Zeitlupe, HUD, Pazifismus, Erdbeben, ...

@@ -14,6 +14,7 @@ namespace ChaosConfig.Core
 		public bool Alt;
 
 		public bool IsBound => Vk != 0;
+		public bool IsQuickSaveOrLoad => Vk == 0x74 || Vk == 0x78;
 		public bool HasModifiers => Ctrl || Shift || Alt;
 
 		public bool Equals(Hotkey a_other) => Vk == a_other.Vk && Ctrl == a_other.Ctrl && Shift == a_other.Shift && Alt == a_other.Alt;

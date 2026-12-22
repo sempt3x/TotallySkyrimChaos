@@ -1,18 +1,11 @@
 #include "Effects/Effect.h"
+#include "Effects/PlayerState.h"
 #include "Game.h"
 
 namespace Chaos
 {
 	namespace
 	{
-		bool OnFoot()
-		{
-			const auto player = Game::Player();
-			return player && player->GetParentCell() && Game::AreGameplayControlsEnabled() &&
-			       !player->IsOnMount() && !player->IsInKillMove() && !player->IsInRagdollState() &&
-			       player->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal;
-		}
-
 		// Choose ground the player could walk to rather than a random point inside a wall or over a cliff.
 		std::optional<RE::NiPoint3> BlinkTarget()
 		{
@@ -35,7 +28,7 @@ namespace Chaos
 			Blink() : Effect({ "random_blink", "Wo bin ich?", "Where Am I?", Duration::kInstant, 0.0f, "travel", 8 }) {}
 			bool CanStart() override
 			{
-				_target = OnFoot() && !Game::Player()->IsInMidair() ? BlinkTarget() : std::nullopt;
+				_target = Game::CanTravelOnFoot() && !Game::Player()->IsInMidair() ? BlinkTarget() : std::nullopt;
 				return _target.has_value();
 			}
 			void Start() override { Game::Player()->SetPosition(*_target, true); }
@@ -49,7 +42,7 @@ namespace Chaos
 		public:
 			TeleportTerror() : Effect({ "teleport_terror", "Teleport-Terror", "Teleport Terror", Duration::kCustom, 12.0f, "travel", 5, "motion" }) {}
 
-			bool CanStart() override { return OnFoot() && !Game::Player()->IsInMidair() && BlinkTarget().has_value(); }
+			bool CanStart() override { return Game::CanTravelOnFoot() && !Game::Player()->IsInMidair() && BlinkTarget().has_value(); }
 
 			void Start() override
 			{
@@ -64,7 +57,7 @@ namespace Chaos
 			void Tick(float a_delta) override
 			{
 				_wait -= a_delta;
-				if (_wait <= 0.0f && OnFoot()) {
+				if (_wait <= 0.0f && Game::CanTravelOnFoot()) {
 					_wait = 1.5f;
 					if (const auto target = BlinkTarget()) {
 						Game::Player()->SetPosition(*target, true);
@@ -117,7 +110,7 @@ namespace Chaos
 
 			bool CanStart() override
 			{
-				if (!OnFoot()) {
+				if (!Game::CanTravelOnFoot()) {
 					return false;
 				}
 				const auto& state = Game::Player()->GetPlayerRuntimeData();
@@ -169,32 +162,47 @@ namespace Chaos
 		public:
 			NoClip() : Effect({ "noclip", "Noclip", "Noclip", Duration::kCustom, 15.0f, "travel", 4, "motion" }) {}
 
-			bool CanStart() override { return OnFoot() && Game::Player()->HasCollision(); }
+			bool CanStart() override { return Ready() && Game::Player()->HasCollision() && CollisionState().has_value(); }
 			void Start() override
 			{
-				if (!_active && CanStart()) {
-					const auto before = CollisionState();
+				_wait = 0.0f;
+				Tick(0.0f);
+			}
+			void Tick(float a_delta) override
+			{
+				_wait -= a_delta;
+				if (_wait > 0.0f || !Ready()) {
+					return;
+				}
+				_wait = 0.2f;
+				const auto before = CollisionState();
+				if (_state.NeedsApply(before, Game::Player()->HasCollision())) {
 					Game::RunConsoleCommand("tcl");
-					const auto after = CollisionState();
-					// Only rely on the flag when this game version actually changed it.
-					_previous = before && after && before != after ? before : std::nullopt;
-					_active = true;
+					_state.Applied(*before, CollisionState(), Game::Player()->HasCollision());
 				}
 			}
 
-			// TCL is a process-wide toggle, not a savegame actor value. Always pair it before a load.
 			void Stop() override
 			{
-				if (_active && (!_previous || CollisionState() != _previous)) {
-					Game::RunConsoleCommand("tcl");
-				}
-				_active = false;
-				_previous.reset();
+				Release();
+				_state = {};
 			}
-
-			void SetSuspended(bool a_paused) override { a_paused ? Stop() : Start(); }
+			void SetSuspended(bool a_paused) override { a_paused ? Release() : Start(); }
 
 		private:
+			void Release()
+			{
+				const auto player = Game::Player();
+				if (_state.Release(CollisionState(), player && player->HasCollision())) {
+					Game::RunConsoleCommand("tcl");
+				}
+			}
+
+			static bool Ready()
+			{
+				return Game::CanTravelOnFoot() && Game::Player()->Is3DLoaded() && Game::Player()->GetParentCell()->IsAttached();
+			}
+
 			static std::optional<bool> CollisionState()
 			{
 				const auto player = Game::Player();
@@ -208,8 +216,8 @@ namespace Chaos
 				return std::nullopt;
 			}
 
-			std::optional<bool> _previous;
-			bool _active{};
+			NoClipState _state;
+			float _wait{};
 		};
 	}
 

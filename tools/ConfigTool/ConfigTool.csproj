@@ -20,7 +20,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <AssemblyName>TotallySkyrimChaos-Konfig</AssemblyName>
     <RootNamespace>ChaosConfig</RootNamespace>
-    <Version>0.6.1</Version>
+    <Version>0.6.10</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Totally Skyrim Chaos</Product>
     <AssemblyTitle>Totally Skyrim Chaos - Konfiguration</AssemblyTitle>

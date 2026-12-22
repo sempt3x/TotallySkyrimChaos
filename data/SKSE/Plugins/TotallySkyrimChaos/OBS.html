@@ -172,11 +172,13 @@ let lastRound = null;
 let previousProgress = 0;
 const defaultScale = 1.2;
 let scale = defaultScale;
+let rightChoices = 0;
 
 function resize() {
     // Match the in-game 1080p reference coordinates and keep the panel within the canvas.
     const unit = innerHeight / 1080;
-    const factor = Math.min(unit * scale, innerWidth / 1070, innerHeight / 620);
+    // Match VoteLayout and leave space for active effects below right-aligned choices.
+    const factor = Math.min(unit * scale, innerWidth / 1070, innerHeight / Math.max(620, 320 + 52 * rightChoices));
     if (factor <= 0) return;
     // Cancel the panel transform for vote numbers, including any canvas size limit.
     hud.style.setProperty("--digit-unit", unit / factor + "px");
@@ -246,6 +248,7 @@ function render(frame) {
     hud.style.setProperty("--accent", frame.accent);
     hud.style.opacity = frame.gamePaused ? .8 : 1;
     scale = frame.scale ?? defaultScale;
+    rightChoices = frame.vote?.right ? frame.vote.options.length : 0;
     resize();
     const timer = byId("timer");
     timer.hidden = frame.progress == null;

@@ -16,6 +16,7 @@ namespace Chaos
 		float shortDuration{ 30.0f };       // "short" timed effects
 		float instantDisplayTime{ 12.0f };  // how long instant effects stay in the list
 		bool  startEnabled{ true };
+		bool  triggerCircles{ false };
 		// Language of the HUD and chat messages: "auto" (the game's language), "de" or "en"
 		std::string language{ "auto" };
 		bool        english{ false };  // resolved from language when the INI is loaded
@@ -30,14 +31,16 @@ namespace Chaos
 		Hotkey hotkeyTest{ 0x21 };    // Bild auf: test mode, effects in fixed order
 		Hotkey hotkeyLogin{ 0x2D };   // Einfg: Twitch login / switch account
 		Hotkey hotkeyStreamerMode{ 0x79, true };  // Ctrl+F10: switch the HUD between game and OBS
+		Hotkey hotkeyPlayerReset{ 0x77, true };   // Ctrl+F8: recover the player, including after death
 
 		// [Twitch]
 		bool        twitchEnabled{ true };
 		std::string twitchChannel;               // login name, empty = no voting
 		bool        proportionalVoting{ false };  // false: most votes wins, true: chance = share of votes
+		int         voteEffectCount{ 3 };         // number of named effects, before the optional random choice
 		bool        randomEffectOption{ false };  // adds "Zufälliger Effekt" as an extra option
-		bool        alternateVoteNumbers{ true };  // alternate 1-3 / 4-6 or 1-4 / 5-8
-		bool        randomVoteNumbers{ false };    // overrides alternation, excludes the previous round's digits
+		bool        alternateVoteNumbers{ true };  // alternate two groups of the configured size
+		bool        randomVoteNumbers{ false };    // overrides alternation, excludes the previous round's numbers
 		bool        chatMessages{ false };        // post vote options into chat (needs a login)
 		bool        chatWinnerMessage{ true };    // also post the winner
 		std::string clientId{ "j9cmefqswt6ukk7caoy63k2ffbvixg" };  // Client ID of the mod's Twitch application (public, not a secret)

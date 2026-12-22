@@ -28,7 +28,7 @@ namespace Chaos
 		std::string_view secondGroup{};
 		float            nextIntervalFactor{ 1.0f };
 
-		[[nodiscard]] bool Occupies(std::string_view a_group) const
+		[[nodiscard]] constexpr bool Occupies(std::string_view a_group) const
 		{
 			return !a_group.empty() && (group == a_group || secondGroup == a_group);
 		}
@@ -48,6 +48,7 @@ namespace Chaos
 
 	// Values an effect stores in the SKSE co-save so a lasting change can be undone after loading.
 	using SaveData = std::vector<std::uint32_t>;
+	inline constexpr std::size_t kMaxSaveWords = 4096;
 
 	class Effect
 	{
@@ -71,7 +72,10 @@ namespace Chaos
 		virtual void               Start() = 0;
 		virtual void               Tick([[maybe_unused]] float a_delta) {}
 		virtual void               Stop() {}
+		// If Stop could not return borrowed items, keep the record and retry outside the effect timer.
+		[[nodiscard]] virtual bool NeedsCleanup() const { return false; }
 		// Release transient overrides in menus and while chaos is paused.
+		[[nodiscard]] virtual bool SuspendWithGame() const { return true; }
 		virtual void SetSuspended([[maybe_unused]] bool a_paused) {}
 
 		// Timed effects with lasting changes (actor values, scale, spawned clones, ...):
@@ -92,6 +96,7 @@ namespace Chaos
 	// Effects/*.cpp
 	void AddSpawnEffects(EffectList& a_list);
 	void AddPlayerEffects(EffectList& a_list);
+	std::unique_ptr<Effect> MakeInventoryEffect();
 	void AddWorldEffects(EffectList& a_list);
 	void AddControlEffects(EffectList& a_list);
 	void AddTravelEffects(EffectList& a_list);

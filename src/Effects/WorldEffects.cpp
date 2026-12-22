@@ -1,4 +1,5 @@
 #include "Effects/Effect.h"
+#include "Effects/LastingChanges.h"
 #include "Game.h"
 
 // Keep the Win32 GDI macro from renaming BGSDefaultObjectManager::GetObject.
@@ -335,49 +336,69 @@ namespace Chaos
 			void Start() override
 			{
 				static constexpr std::array kScales{ 0.25f, 0.5f, 1.8f, 2.5f, 3.0f };
-				_changed.clear();
+				Restore();  // anyone left over from last time who is back, before measuring again
 				for (const auto actor : Game::GetNearbyActors(3000.0f)) {
-					const float original = actor->GetReferenceRuntimeData().refScale / 100.0f;
-					_changed.push_back({ actor->GetHandle(), original });
-					actor->SetScale(kScales[static_cast<std::size_t>(Game::RandomInt(0, static_cast<int>(kScales.size()) - 1))]);
+					if (_changed.size() >= kMaxSaveWords / 2) {
+						_changed.erase(_changed.begin());  // the oldest one was most likely deleted by the game
+					}
+					const float scale = kScales[static_cast<std::size_t>(Game::RandomInt(0, static_cast<int>(kScales.size()) - 1))];
+					_changed.push_back({ actor->GetFormID(), actor->GetReferenceRuntimeData().refScale, ScaleChange::ToUnits(scale) });
+					actor->SetScale(scale);
 				}
 			}
 
 			void Stop() override
 			{
-				for (const auto& [handle, original] : _changed) {
-					if (const auto actor = handle.get()) {
-						actor->SetScale(original);
-					}
+				Restore();
+				if (Game::IsWorldUnloading()) {
+					_changed.clear();
 				}
-				_changed.clear();
 			}
 
+			// NPCs in an unloaded cell get their size back when the player returns.
+			bool NeedsCleanup() const override { return !_changed.empty(); }
 			bool HasSaveData() const override { return true; }
 
 			std::size_t SaveFormStride(const SaveData&) const override { return 2; }
 
 			void WriteSaveData(SaveData& a_out) const override
 			{
-				for (const auto& [handle, original] : _changed) {
-					if (const auto actor = handle.get()) {
-						a_out.push_back(actor->GetFormID());
-						a_out.push_back(PackFloat(original));
-					}
+				for (const auto& change : _changed) {
+					change.Write(a_out);
 				}
 			}
 
 			void RestoreAfterLoad(const SaveData& a_data) override
 			{
 				for (std::size_t i = 0; i + 1 < a_data.size(); i += 2) {
-					if (const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_data[i])) {
-						ref->SetScale(UnpackFloat(a_data[i + 1]));
+					if (const auto change = ScaleChange::Read(a_data[i], a_data[i + 1])) {
+						_changed.push_back(*change);
 					}
 				}
+				Restore();
 			}
 
 		private:
-			std::vector<std::pair<RE::ActorHandle, float>> _changed;
+			void Restore()
+			{
+				const auto restored = std::erase_if(_changed, [](const ScaleChange& a_change) {
+					const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_change.form);
+					if (!ref) {
+						return false;
+					}
+					// While worlds change, this may already be the NPC of the next game: only undo our own size.
+					const auto current = ref->GetReferenceRuntimeData().refScale;
+					if (!ref->IsDeleted() && (Game::IsWorldUnloading() ? a_change.StillThere(current) : a_change.Owns(current))) {
+						ref->SetScale(a_change.original / 100.0f);
+					}
+					return true;
+				});
+				if (restored > 0) {
+					logger::info("random_npc_scale: {} NPCs back to normal, {} not loaded", restored, _changed.size());
+				}
+			}
+
+			std::vector<ScaleChange> _changed;
 		};
 	}
 

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using ChaosConfig.Core;
 
@@ -41,6 +42,17 @@ namespace ChaosConfig.Model
 		public string IniPathText => IniPath ?? Loc.T("Status.NoIni");
 		public bool IniMissing => IniPath == null;
 
+		string PluginsFolder => IniMissing ? Path.Combine(AppContext.BaseDirectory, "SKSE", "Plugins") : Path.GetDirectoryName(IniPath);
+		public string ModFolder => Paths.ModFolder(PluginsFolder);
+		public string MissingFiles { get => Get(""); private set => Set(value); }
+		public string FileStatus => Loc.T(MissingFiles.Length == 0 ? "Install.Found" : "Install.Missing");
+
+		public void CheckInstallation()
+		{
+			MissingFiles = string.Join(Environment.NewLine, Paths.MissingModFiles(PluginsFolder));
+			Raise(nameof(FileStatus));
+		}
+
 		public bool SkyrimRunning { get => Get(false); set => Set(value); }
 
 		public string Status { get => Get(""); private set => Set(value); }
@@ -67,6 +79,8 @@ namespace ChaosConfig.Model
 			if (a_name == nameof(IniPath)) {
 				Raise(nameof(IniPathText));
 				Raise(nameof(IniMissing));
+				Raise(nameof(ModFolder));
+				CheckInstallation();
 			}
 		}
 

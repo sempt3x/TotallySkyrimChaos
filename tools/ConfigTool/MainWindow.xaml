@@ -139,6 +139,12 @@
                             </c:SettingRow>
                         </HeaderedContentControl>
 
+                        <HeaderedContentControl Style="{StaticResource Section}" Header="{c:Tr Circles.Section}">
+                            <c:SettingRow Title="{c:Tr Circles.Enabled}" Description="{c:Tr Circles.Description}">
+                                <CheckBox IsChecked="{Binding Config.TriggerCircles}" AutomationProperties.Name="{c:Tr Circles.Enabled}" />
+                            </c:SettingRow>
+                        </HeaderedContentControl>
+
                         <HeaderedContentControl Style="{StaticResource Section}" Header="{c:Tr Scenes.Section}">
                             <StackPanel>
                                 <Border Padding="18,14,18,6">
@@ -267,6 +273,13 @@
                                                 ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
                                     </StackPanel>
                                 </c:SettingRow>
+                                <c:SettingRow Title="{c:Tr Keys.PlayerReset}" Description="{c:Tr Keys.PlayerResetDesc}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource KeyButton}" Tag="PlayerReset" Click="OnHotkeyClick" Content="{Binding Config.HotkeyPlayerResetText}" />
+                                        <Button Style="{StaticResource IconButton}" Margin="8,0,0,0" Tag="PlayerReset" Click="OnHotkeyClear"
+                                                ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
+                                    </StackPanel>
+                                </c:SettingRow>
                                 <c:SettingRow Title="{c:Tr Keys.Login}" Description="{c:Tr Keys.LoginDesc}">
                                     <StackPanel Orientation="Horizontal">
                                         <Button Style="{StaticResource KeyButton}" Tag="Login" Click="OnHotkeyClick" Content="{Binding Config.HotkeyLoginText}" />
@@ -312,10 +325,18 @@
                                         <RadioButton GroupName="vote2" Content="{c:Tr Vote.Proportional}" Margin="0" IsChecked="{Binding Config.ProportionalVoting}" />
                                     </StackPanel>
                                 </c:SettingRow>
+                                <c:SettingRow Title="{c:Tr Vote.Count}" Description="{c:Tr Vote.CountDesc}">
+                                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding Config.TwitchEnabled}">
+                                        <Slider Width="220" Minimum="2" Maximum="8" Value="{Binding Config.VoteEffectCount}"
+                                                SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" />
+                                        <TextBlock Width="30" Margin="14,0,0,0" Text="{Binding Config.VoteEffectCount}" TextAlignment="Center"
+                                                   VerticalAlignment="Center" FontSize="18" Foreground="{StaticResource TextBright}" />
+                                    </StackPanel>
+                                </c:SettingRow>
                                 <c:SettingRow Title="{c:Tr Vote.Random}" Description="{c:Tr Vote.RandomDesc}">
                                     <CheckBox IsChecked="{Binding Config.RandomEffectOption}" IsEnabled="{Binding Config.TwitchEnabled}" />
                                 </c:SettingRow>
-                                <c:SettingRow Title="{c:Tr Vote.Numbers}" Description="{c:Tr Vote.NumbersDesc}">
+                                <c:SettingRow Title="{c:Tr Vote.Numbers}" Description="{Binding Config.VoteNumbersDescription}">
                                     <StackPanel Orientation="Horizontal" IsEnabled="{Binding Config.TwitchEnabled}">
                                         <RadioButton GroupName="numbers" Content="{c:Tr Vote.Fixed}" IsChecked="{Binding Config.FixedVoteNumbers}" />
                                         <RadioButton GroupName="numbers" Content="{c:Tr Vote.Alternate}" IsChecked="{Binding Config.AlternateVoteNumbers}" />
@@ -513,6 +534,36 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+
+            <!-- ======================== installation -->
+            <TabItem Header="{c:Tr Page.Installation}">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel MaxWidth="820" HorizontalAlignment="Stretch" Loaded="OnCheckInstallation">
+                        <c:Tracked Style="{StaticResource PageTitle}" Text="{c:Tr Page.Installation}" />
+                        <TextBlock Style="{StaticResource PageIntro}" Text="{c:Tr Install.Intro}" />
+
+                        <HeaderedContentControl Style="{StaticResource Section}" Header="{c:Tr Install.Files}">
+                            <StackPanel>
+                                <c:SettingRow Title="{c:Tr Install.Folder}" Description="{Binding ModFolder}">
+                                    <Button Content="{c:Tr Install.Open}" Click="OnOpenModFolder" />
+                                </c:SettingRow>
+                                <c:SettingRow Title="{Binding FileStatus}" Description="{c:Tr Install.CheckDesc}">
+                                    <Button Content="{c:Tr Install.Check}" Click="OnCheckInstallation" />
+                                </c:SettingRow>
+                                <TextBlock Style="{StaticResource WarnText}" Margin="18,10,18,14" Text="{Binding MissingFiles}" />
+                            </StackPanel>
+                        </HeaderedContentControl>
+
+                        <HeaderedContentControl Style="{StaticResource Section}" Header="Mod Organizer 2">
+                            <StackPanel>
+                                <c:SettingRow Title="{c:Tr Install.Prepare}" Description="{c:Tr Install.PrepareDesc}" />
+                                <c:SettingRow Title="{c:Tr Install.Archive}" Description="{c:Tr Install.ArchiveDesc}" />
+                                <c:SettingRow Title="{c:Tr Install.Start}" Description="{c:Tr Install.StartDesc}" />
+                            </StackPanel>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
 
         <!-- ============================================================ footer, like Skyrim's button bar -->
@@ -550,7 +601,7 @@
                     </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Style="{StaticResource BarButton}" Content="{c:Tr Footer.Revert}" Click="OnRevert" IsEnabled="{Binding Config.IsDirty}"
+                    <Button Style="{StaticResource BarButton}" Content="{c:Tr Footer.Revert}" Click="OnRevert" IsEnabled="{Binding Config.CanReload}"
                             ToolTip="{c:Tr Footer.RevertTip}" />
                     <Button Style="{StaticResource BarButton}" Content="{c:Tr Footer.Save}" Tag="{c:Tr Footer.SaveKey}" Margin="6,0,0,0" Click="OnSave"
                             IsEnabled="{Binding Config.IsDirty}" />

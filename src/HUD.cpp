@@ -257,6 +257,20 @@ namespace Chaos
 			const auto text = a_path.u8string();
 			return { reinterpret_cast<const char*>(text.data()), text.size() };
 		}
+
+		// UTF-8 like the INI, or the Windows code page if an old editor saved it as ANSI.
+		std::filesystem::path FontPath(const std::string& a_text)
+		{
+			try {
+				return std::filesystem::path(reinterpret_cast<const char8_t*>(a_text.c_str()));
+			} catch (const std::system_error&) {
+			}
+			try {
+				return std::filesystem::path(a_text);
+			} catch (const std::system_error&) {
+				return {};
+			}
+		}
 	}
 
 	void HUD::LoadFonts()
@@ -275,8 +289,8 @@ namespace Chaos
 		// Vote options use a dedicated bold face even with a custom text font.
 		const auto fonts = plugins / "TotallySkyrimChaos" / "Fonts";
 		if (const auto& custom = Config::Get().fontFile; !custom.empty()) {
-			auto path = std::filesystem::path(reinterpret_cast<const char8_t*>(custom.c_str()));
-			if (path.is_relative()) {
+			auto path = FontPath(custom);
+			if (!path.empty() && path.is_relative()) {
 				path = plugins / path;
 			}
 			if ((_font = load(path))) {
@@ -374,10 +388,11 @@ namespace Chaos
 		if (!a_snapshot.chaosEnabled) {
 			DrawPausedBanner(a_drawList, a_width, scale);
 		}
-		const VoteLayout layout{ a_width, a_height, config.uiScale, config.votePanelRight };
+		const auto choices = a_snapshot.vote.shown ? a_snapshot.vote.options.size() : 0;
+		const VoteLayout layout{ a_width, a_height, config.uiScale, config.votePanelRight, choices };
 		if (config.showEffectList) {
-			const float offset = layout.EffectOffset(a_snapshot.vote.shown ? a_snapshot.vote.options.size() : 0);
-			DrawEntries(a_drawList, a_snapshot, a_width, scale, a_delta, offset);
+			const float listScale = layout.right && choices ? layout.scale : scale;
+			DrawEntries(a_drawList, a_snapshot, a_width, listScale, a_delta, layout.EffectOffset(choices));
 		}
 		if (a_snapshot.vote.shown) {
 			DrawVotePanel(a_drawList, a_snapshot, layout, a_delta);

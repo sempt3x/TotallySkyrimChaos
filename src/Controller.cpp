@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "CrashLog.h"
+#include "Effects/EffectConflicts.h"
 #include "Game.h"
 #include "Lang.h"
 #include "StreamOverlay.h"
@@ -30,7 +31,7 @@ namespace Chaos
 		constexpr std::array kSceneSafeEffects{
 			"ultimate_wealth"sv, "infinite_stamina"sv, "infinite_magicka"sv, "double_effects"sv,
 			"healing_potions"sv, "stamina_potions"sv, "magicka_potions"sv, "poison_bottles"sv,
-			"heal_player"sv, "gold_rain"sv, "bankrupt"sv, "butterfingers"sv, "clear_inventory"sv,
+			"heal_player"sv, "gold_rain"sv, "bankrupt"sv, "butterfingers"sv,
 			"speedrun"sv, "snail"sv, "moon_jump"sv, "fisheye"sv, "god_mode"sv,
 			"weather_random"sv, "weather_disco"sv, "slow_motion"sv, "fast_forward"sv, "no_hud"sv, "pacifist"sv, "earthquake"sv,
 		};
@@ -116,14 +117,16 @@ namespace Chaos
 	{
 		const CrashLog::Scope step("Starting game");
 		CrashLog::Event(std::format("Game started, {} pending effect restores", _pendingRestore.size()));
-		Game::SetWorldUnloading(false);
+		Game::SetWorldUnloading(true);
 		StopAll();
+		Game::SetWorldUnloading(false);
 		// The loading screen is still up here and the actors of the save are not set up yet:
 		// effects from the save are undone later, in Update (kRestoreDelay).
 		if (!_pendingRestore.empty()) {
 			logger::info("{} effect(s) from the save will be undone after the loading screen", _pendingRestore.size());
 		}
 		_restoreWait = 0.0f;
+		_loadRecovery.Start();
 		_timer.Reset(Config::Get().effectInterval);
 		_gameLoaded = true;
 	}
@@ -227,16 +230,17 @@ namespace Chaos
 
 		bool triggerNow = false;
 		bool triggerTest = false;
-		HandleHotkeys(triggerNow, triggerTest);
+		bool resetPlayer = false;
+		HandleHotkeys(triggerNow, triggerTest, resetPlayer);
 
 		const auto ui = RE::UI::GetSingleton();
 		const auto player = Game::Player();
 		// character creation counts as "not in the world": no chaos and no HUD over the sliders
-		const bool inWorld = _gameLoaded && player && ui &&
-		                     !ui->IsMenuOpen(RE::MainMenu::MENU_NAME) &&
-		                     !ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) &&
-		                     !ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME);
-		const bool gamePaused = !inWorld || ui->GameIsPaused() || player->IsDead();
+		const bool inGame = _gameLoaded && player && ui && !ui->IsMenuOpen(RE::MainMenu::MENU_NAME) &&
+		                    !ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME);
+		const bool inWorld = inGame && !ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+		const bool menuPaused = !inWorld || ui->GameIsPaused();
+		const bool gamePaused = menuPaused || player->IsDead();
 		// Scenes and cutscenes (Helgen cart, scripted sequences) disable the player's controls. Our own
 		// "frozen" effect does the same, so it does not count. iChaosInScenes decides what happens there:
 		// 0 = pause (quests stay safe), 1 = only scene-safe effects, 2 = everything.
@@ -263,12 +267,29 @@ namespace Chaos
 				RunPendingRestore();
 			}
 		}
+		// Quickloads can restore player state after the first frame, even without a co-save.
+		if (!_loadRecovery.Finished() && !gamePaused && player->GetParentCell() && player->Is3DLoaded() &&
+			_loadRecovery.Advance(delta)) {
+			Game::ResetPlayerResources(IsActive(FindEffect("god_mode")), _loadRecovery.Finished());
+		}
 		// finishes removing spawned actors (Game::RemovePlaced), also while chaos is paused
 		if (inWorld && !gamePaused) {
 			Game::ProcessRemovals(delta);
+			_cleanupWait -= delta;
+			if (_cleanupWait <= 0.0f) {
+				_cleanupWait = 1.0f;
+				for (const auto& effect : _effects) {
+					// A running effect may still owe something from its last run. Its own Stop handles both.
+					if (effect->NeedsCleanup() && !IsActive(effect.get())) {
+						Guarded(effect.get(), "Retry cleanup", [&] { effect->Stop(); });
+					}
+				}
+			}
 		}
 
-		const bool canRun = inWorld && !gamePaused && !sceneLock && !restoring;
+		// Death pauses chaos, but the reset hotkey must still work before the automatic load.
+		const bool resetting = !menuPaused && UpdatePlayerReset(delta, resetPlayer);
+		const bool canRun = inWorld && !gamePaused && !sceneLock && !restoring && !resetting && !_loadRecovery.WaitingForPlayer();
 		if (canRun) {
 			if (triggerTest) {
 				TriggerTest();
@@ -278,10 +299,15 @@ namespace Chaos
 		}
 
 		const bool suspend = !canRun || !_enabled;
+		// Keep stealth and invincibility through interactions. Don't start a suspended effect
+		// in the middle of a loading screen if chaos was just switched back on.
+		const bool transientPause = suspend && inGame && _enabled && !player->IsDead() && !resetting && !restoring;
 		for (auto& active : _active) {
-			if (active.effect->IsTimed() && active.suspended != suspend) {
+			if (active.effect->IsTimed() && active.suspended != suspend && (!transientPause || active.effect->SuspendWithGame())) {
 				active.suspended = suspend;
-				Guarded(active.effect, "SetSuspended", [&] { active.effect->SetSuspended(suspend); });
+				if (!Guarded(active.effect, "SetSuspended", [&] { active.effect->SetSuspended(suspend); }) && !suspend) {
+					active.remaining = 0.0f;  // failed resume, clean up before publishing the next frame
+				}
 			}
 		}
 		if (!suspend) {
@@ -294,11 +320,18 @@ namespace Chaos
 				TriggerNext();
 			}
 		}
+		if (Config::Get().triggerCircles) {
+			if (suspend || _inScene) {
+				_circles.Interrupt();
+			} else {
+				UpdateTriggerCircles();
+			}
+		}
 
 		Publish(inWorld, gamePaused);
 	}
 
-	void Controller::HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest)
+	void Controller::HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset)
 	{
 		const auto window = static_cast<HWND>(_window.load());
 		const auto ui = RE::UI::GetSingleton();
@@ -319,6 +352,7 @@ namespace Chaos
 		};
 
 		const auto& config = Config::Get();
+		a_reset = pressed(config.hotkeyPlayerReset, 5);
 		if (pressed(config.hotkeyToggle, 0)) {
 			_enabled = !_enabled;
 			CrashLog::Event(_enabled ? "Chaos resumed" : "Chaos paused");
@@ -343,7 +377,15 @@ namespace Chaos
 		for (auto& active : _active) {
 			active.remaining -= a_delta;
 			if (active.effect->IsTimed() && active.remaining > 0.0f) {
-				Guarded(active.effect, "Tick", [&] { active.effect->Tick(a_delta); });
+				// TGM can be enabled outside the mod. End the timer before the
+				// next tick so poison cannot resume when protection is removed.
+				if (EndsInGodMode(active.effect->Info()) && RE::PlayerCharacter::IsGodMode()) {
+					active.remaining = 0.0f;
+					continue;
+				}
+				if (!Guarded(active.effect, "Tick", [&] { active.effect->Tick(a_delta); })) {
+					active.remaining = 0.0f;
+				}
 			}
 		}
 
@@ -363,43 +405,15 @@ namespace Chaos
 
 	Effect* Controller::PickEffect(std::span<Effect* const> a_exclude)
 	{
-		std::vector<Effect*> candidates;
-		for (const auto& effect : _effects) {
-			const auto& info = effect->Info();
-			if (effect->weight <= 0 || effect.get() == _lastEffect || IsActive(effect.get()) || !AllowedInScene(effect.get()) ||
-				HasConflict(info) ||
-				std::ranges::find(a_exclude, effect.get()) != a_exclude.end()) {
-				continue;
-			}
-			candidates.push_back(effect.get());
-		}
-
-		while (!candidates.empty()) {
-			int total = 0;
-			for (const auto effect : candidates) {
-				total += effect->weight;
-			}
-			int roll = Game::RandomInt(1, total);
-			auto it = candidates.begin();
-			for (; it != candidates.end(); ++it) {
-				roll -= (*it)->weight;
-				if (roll <= 0) {
-					break;
-				}
-			}
-			if (it == candidates.end()) {
-				it = std::prev(candidates.end());
-			}
-
-			const auto effect = *it;
-			bool       canStart = false;
-			Guarded(effect, "CanStart", [&] { canStart = effect->CanStart(); });
-			if (canStart) {
-				return effect;
-			}
-			candidates.erase(it);
-		}
-		return nullptr;
+		return _selection.Pick(_effects, a_exclude, _lastEffect, Game::Rng(),
+			[this](Effect* effect) {
+				return !IsActive(effect) && AllowedInScene(effect) && !HasConflict(effect->Info());
+			},
+			[](Effect* effect) {
+				bool canStart = false;
+				Guarded(effect, "CanStart", [&] { canStart = effect->CanStart(); });
+				return canStart;
+			});
 	}
 
 	bool Controller::AllowedInScene(const Effect* a_effect) const
@@ -433,10 +447,39 @@ namespace Chaos
 	void Controller::TriggerRandom()
 	{
 		if (const auto effect = PickEffect()) {
-			StartEffect(effect);
+			if (StartEffect(effect)) {
+				_selection.CompleteRound({}, effect, Game::Rng());
+			}
 		} else {
 			logger::info("No effect could be started right now");
 		}
+	}
+
+	void Controller::UpdateTriggerCircles()
+	{
+		const auto player = Game::Player();
+		const auto cell = player ? player->GetParentCell() : nullptr;
+		const auto world = cell && cell->IsExteriorCell() ? cell->GetRuntimeData().worldSpace : nullptr;
+		if (!world || !cell->IsAttached() || !player->Is3DLoaded() || player->IsDead() ||
+			!Game::AreGameplayControlsEnabled() || std::ranges::any_of(_active, [](const auto& active) {
+				return active.effect->Info().id == "teleport_terror";
+			})) {
+			_circles.Interrupt();
+			return;
+		}
+		const auto pos = player->GetPosition();
+		_circles.Update(world->GetFormID(), { pos.x, pos.y }, Game::RandomFloat, [this] {
+			// Bonus effects don't close the vote, reset its clock or advance the selection history.
+			auto effect = PickEffect(_vote.options);
+			if (!effect && _vote.open) {
+				effect = PickEffect();
+			}
+			if (!effect || !StartEffect(effect)) {
+				return false;
+			}
+			logger::info("Trigger circle: {}", effect->Info().id);
+			return true;
+		});
 	}
 
 	void Controller::TriggerTest()
@@ -470,10 +513,20 @@ namespace Chaos
 
 	bool Controller::StartEffect(Effect* a_effect)
 	{
+		if (HasConflict(a_effect->Info())) {
+			return false;
+		}
 		const auto plan = PlanActivation(a_effect->Info().duration, DurationOf(a_effect), IsGroupActive("double"));
 		const auto serial = _nextSerial++;
 		CrashLog::Event(std::format("Starting #{} {}", serial, a_effect->Info().id));
-		if (!Guarded(a_effect, "Start", [&] { a_effect->Start(); })) {
+		const auto start = [this, a_effect] {
+			// A short blink can look like a sprint, including the deferred second blink.
+			if (a_effect->Info().Occupies("travel")) {
+				_circles.Interrupt();
+			}
+			a_effect->Start();
+		};
+		if (!Guarded(a_effect, "Start", start)) {
 			CrashLog::Event(std::format("Start failed for #{} {}", serial, a_effect->Info().id));
 			if (a_effect->IsTimed()) {
 				Guarded(a_effect, "Rollback", [&] { a_effect->Stop(); });
@@ -485,12 +538,12 @@ namespace Chaos
 			_timer.ScaleRemaining(factor, plan.starts);
 		} else if (plan.starts == 2) {
 			// Let the first action complete (e.g. a cell change). StopAll cancels pending repeats on load.
-			Game::RunLater(0.65f, [this, a_effect] {
+			Game::RunLater(0.65f, [this, a_effect, start] {
 				if (AllowedInScene(a_effect) && !HasConflict(a_effect->Info())) {
 					Guarded(a_effect, "Repeat", [&] {
 						if (a_effect->CanStart()) {
 							CrashLog::Event(std::format("Repeating {}", a_effect->Info().id));
-							a_effect->Start();
+							start();
 						}
 					});
 				}
@@ -513,14 +566,27 @@ namespace Chaos
 		}
 	}
 
-	void Controller::StopAll()
+	void Controller::StopActiveEffects()
 	{
 		for (auto& active : _active) {
 			StopEffect(active);
 		}
 		_active.clear();
-		_lastEffect = nullptr;
 		Game::ClearDeferred();
+	}
+
+	void Controller::StopAll()
+	{
+		StopActiveEffects();
+		for (const auto& effect : _effects) {
+			if (effect->NeedsCleanup()) {
+				Guarded(effect.get(), "Discard old cleanup", [&] { effect->Stop(); });
+			}
+		}
+		_lastEffect = nullptr;
+		_selection = {};
+		_circles = {};
+		_playerReset = {};
 		CloseVoteRound();  // options may not fit the next location, a fresh vote starts in game
 	}
 
@@ -532,11 +598,14 @@ namespace Chaos
 	{
 		const auto& config = Config::Get();
 
-		constexpr int kEffectChoices = 3;
+		const int groupSize = config.voteEffectCount + config.randomEffectOption;
 		std::vector<Effect*> options;
-		for (int i = 0; i < kEffectChoices; ++i) {
+		options.reserve(groupSize);
+		for (int i = 0; i < config.voteEffectCount; ++i) {
 			if (const auto effect = PickEffect(options)) {
 				options.push_back(effect);
+			} else {
+				break;
 			}
 		}
 		if (options.empty()) {
@@ -550,7 +619,7 @@ namespace Chaos
 		_vote.options = std::move(options);
 		const auto mode = config.randomVoteNumbers ? VoteNumberMode::kRandom :
 		                  config.alternateVoteNumbers ? VoteNumberMode::kAlternating : VoteNumberMode::kFixed;
-		_vote.numbers = VoteBox::Get().Open(_vote.options.size(), kEffectChoices + config.randomEffectOption, mode, Game::Rng());
+		_vote.numbers = VoteBox::Get().Open(_vote.options.size(), groupSize, mode, Game::Rng());
 		_vote.open = true;
 
 		std::string names;
@@ -646,16 +715,15 @@ namespace Chaos
 		}
 		logger::info("Vote #{} ended: votes {} ({} voters) -> {}", _vote.id, counts, tally.total, chosen ? chosen->Info().id : "nothing"sv);
 
-		if (chosen && config.ChatMessagesEnabled() && config.chatWinnerMessage) {
+		_selection.CompleteRound(_vote.options, chosen, Game::Rng());
+		CloseVoteRound();
+		const bool started = chosen && StartEffect(chosen);
+		if (started && config.ChatMessagesEnabled() && config.chatWinnerMessage) {
 			TwitchChat::Get().QueueMessage(tally.total == 0 ?
 					TrFormat("Keine Stimmen, der Zufall wählt: {}", "No votes, chance picks: {}", chosen->Name()) :
 					TrFormat("Gewonnen: {} ({} von {} Stimmen)", "Winner: {} ({} of {} votes)", chosen->Name(), winnerVotes, tally.total));
 		}
 
-		CloseVoteRound();
-		if (chosen) {
-			StartEffect(chosen);
-		}
 		OpenVoteRound();
 	}
 
@@ -681,8 +749,20 @@ namespace Chaos
 
 	bool Controller::HasConflict(const EffectInfo& a_info) const
 	{
-		return (!a_info.group.empty() && IsGroupActive(a_info.group)) ||
-		       (!a_info.secondGroup.empty() && IsGroupActive(a_info.secondGroup));
+		if ((BlockedByGodMode(a_info) && RE::PlayerCharacter::IsGodMode()) ||
+			_timer.OpposesAdjustment(a_info.nextIntervalFactor) || Game::HasConflictingAttack(a_info)) {
+			return true;
+		}
+		for (const auto& active : _active) {
+			if (BlocksStart(active.effect->Info(), a_info)) {
+				return true;
+			}
+		}
+		// An incomplete inventory return still owns the stored items after timeout.
+		return std::ranges::any_of(_effects, [&](const auto& effect) {
+			// NPCs left behind in another cell (effects without a group) don't block anything.
+			return effect->NeedsCleanup() && !effect->Info().group.empty() && BlocksStart(effect->Info(), a_info);
+		});
 	}
 
 	float Controller::DurationOf(const Effect* a_effect) const
@@ -791,11 +871,19 @@ namespace Chaos
 		}
 
 		std::vector<std::pair<std::string_view, SaveData>> records;
+		const auto write = [&](Effect* effect) {
+			SaveData data;
+			Guarded(effect, "WriteSaveData", [&] { effect->WriteSaveData(data); });
+			records.emplace_back(effect->Info().id, std::move(data));
+		};
 		for (const auto& active : self->_active) {
 			if (active.effect->IsTimed() && active.effect->HasSaveData()) {
-				SaveData data;
-				Guarded(active.effect, "WriteSaveData", [&] { active.effect->WriteSaveData(data); });
-				records.emplace_back(active.effect->Info().id, std::move(data));
+				write(active.effect);
+			}
+		}
+		for (const auto& effect : self->_effects) {
+			if (effect->NeedsCleanup() && !self->IsActive(effect.get())) {
+				write(effect.get());
 			}
 		}
 		// saved right after loading, before the effects of that save were undone: keep them for the next load
@@ -839,7 +927,7 @@ namespace Chaos
 				a_intfc->ReadRecordData(id.data(), idLength);
 
 				std::uint32_t dataCount = 0;
-				if (!a_intfc->ReadRecordData(dataCount) || dataCount > 4096) {
+				if (!a_intfc->ReadRecordData(dataCount) || dataCount > kMaxSaveWords) {
 					return;
 				}
 				SaveData data(dataCount);

@@ -1,5 +1,6 @@
 #include "Controller.h"
 #include "CrashLog.h"
+#include "Effects/Stealth.h"
 #include "Overlay.h"
 
 namespace
@@ -10,6 +11,7 @@ namespace
 		switch (a_message->type) {
 		case SKSE::MessagingInterface::kDataLoaded:
 			Chaos::CrashLog::Install();  // again: the game may have set its own handler since the plugin was loaded
+			Chaos::Stealth::Install();
 			controller->OnDataLoaded();
 			Chaos::Overlay::Install();
 			break;
@@ -30,7 +32,9 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse, SKSE::InitInfo{
 		.logPattern = "[%Y-%m-%d %T.%e] [thread %t] [%l] %v",
-		.logRotate = 5 });
+		.logRotate = 5,
+		.trampoline = true,
+		.trampolineSize = 14 });
 
 	const auto versions = std::format("TotallySkyrimChaos {}, Skyrim {}, SKSE 0x{:08X}",
 		TSC_VERSION, a_skse->RuntimeVersion().string("."), a_skse->SKSEVersion());

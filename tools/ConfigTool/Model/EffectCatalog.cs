@@ -37,7 +37,7 @@ namespace ChaosConfig.Model
 			E("lydia_invasion", "Lydia-Invasion", "Lydia Invasion", "SPAWNS", EffectDuration.Short, 8),
 
 			E("instant_death", "Sofort tot", "Instant Death", "PLAYER", EffectDuration.Instant, 2),
-			E("clear_inventory", "Nackter Wahnsinn", "Stripped Bare", "PLAYER", EffectDuration.Instant, 4),
+			E("clear_inventory", "Nackter Wahnsinn", "Stripped Bare", "PLAYER", EffectDuration.Short, 4),
 			E("random_teleport", "Schnellreise ins Ungewisse", "Fast Travel to Nowhere", "PLAYER", EffectDuration.Instant, 6),
 			E("random_blink", "Wo bin ich?", "Where Am I?", "PLAYER", EffectDuration.Instant, 8),
 			E("teleport_terror", "Teleport-Terror", "Teleport Terror", "PLAYER", EffectDuration.Fixed, 5, 12.0),
@@ -65,6 +65,7 @@ namespace ChaosConfig.Model
 			E("noclip", "Noclip", "Noclip", "PLAYER", EffectDuration.Fixed, 4, 15.0),
 			E("fisheye", "Fischauge", "Fisheye", "PLAYER", EffectDuration.Normal, 8),
 			E("god_mode", "Unverwundbar", "Invincible", "PLAYER", EffectDuration.Normal, 6),
+			E("invisible", "Unsichtbar", "Invisible", "PLAYER", EffectDuration.Normal, 6),
 			E("infinite_stamina", "Unendliche Ausdauer", "Infinite Stamina", "PLAYER", EffectDuration.Normal, 9),
 			E("infinite_magicka", "Unendliche Magicka", "Infinite Magicka", "PLAYER", EffectDuration.Normal, 9),
 			E("one_punch", "One Punch Man", "One Punch Man", "PLAYER", EffectDuration.Short, 5),

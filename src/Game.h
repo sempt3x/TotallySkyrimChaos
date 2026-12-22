@@ -1,11 +1,17 @@
 #pragma once
 
+namespace Chaos { struct EffectInfo; }
+
 // Small helpers around the game engine. Everything in here must be called on the game's main thread.
 namespace Chaos::Game
 {
 	[[nodiscard]] RE::PlayerCharacter* Player();
 	[[nodiscard]] bool                 IsPlayerInExterior();
 	[[nodiscard]] bool                 AreGameplayControlsEnabled();
+	[[nodiscard]] bool                 CanTravelOnFoot();
+	void RefillResource(RE::ActorValue a_resource);
+	bool SetGodMode(bool a_enabled);
+	void ResetPlayerResources(bool a_invincibleEffect, bool a_finalCheck);
 
 	// Runs a console command, optionally on a target reference ("player.xyz" style commands).
 	void RunConsoleCommand(const std::string& a_command, RE::TESObjectREFR* a_target = nullptr);
@@ -36,7 +42,8 @@ namespace Chaos::Game
 	void RefreshMovementSpeed(RE::Actor* a_actor);
 
 	// Makes a freshly spawned actor go for the player as soon as it is loaded.
-	void AttackPlayerWhenReady(RE::Actor* a_actor);
+	void AttackPlayerWhenReady(RE::Actor* a_actor, std::string_view a_effectID);
+	[[nodiscard]] bool HasConflictingAttack(const EffectInfo& a_candidate);
 
 	// Removes a reference the mod placed, in two steps like Papyrus does: hidden right away (Disable),
 	// deleted once the game has finished disabling it (3D gone, a few seconds later). Deleting right after

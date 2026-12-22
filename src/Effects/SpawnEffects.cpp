@@ -44,7 +44,7 @@ namespace Chaos
 		{
 		public:
 			SpawnDragon() :
-				Effect({ "spawn_dragon", "Ein Drache! Schon wieder?!", "A Dragon! Again?!", Duration::kInstant, 0.0f, {}, 6 })
+				Effect({ "spawn_dragon", "Ein Drache! Schon wieder?!", "A Dragon! Again?!", Duration::kInstant, 0.0f, "ambush", 6 })
 			{}
 
 			bool CanStart() override
@@ -56,7 +56,7 @@ namespace Chaos
 			{
 				const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kDragons));
 				const auto ref = Game::Spawn(base, Game::PointNearPlayer(1500.0f, 2500.0f, 900.0f, 60.0f));
-				Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+				Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr, Info().id);
 			}
 		};
 
@@ -76,7 +76,7 @@ namespace Chaos
 				for (int i = 0; i < count; ++i) {
 					const auto base = Game::RandomElement(Game::GetPool(_pool));
 					const auto ref = Game::Spawn(base, Game::PointNearPlayer(radius * 0.5f, radius, 50.0f));
-					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr, Info().id);
 				}
 			}
 
@@ -89,7 +89,7 @@ namespace Chaos
 		{
 		public:
 			AngryMob() :
-				Effect({ "angry_mob", "Wütender Mob", "Angry Mob", Duration::kInstant, 0.0f, {}, 8 })
+				Effect({ "angry_mob", "Wütender Mob", "Angry Mob", Duration::kInstant, 0.0f, "ambush", 8 })
 			{}
 
 			bool CanStart() override { return !Game::GetPool(Game::Pool::kHumanoids).empty(); }
@@ -100,7 +100,7 @@ namespace Chaos
 				for (int i = 0; i < 5; ++i) {
 					const auto base = Game::RandomElement(Game::GetPool(Game::Pool::kHumanoids));
 					const auto ref = Game::Spawn(base, Game::PointNearPlayer(radius * 0.5f, radius, 30.0f));
-					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr);
+					Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr, Info().id);
 				}
 			}
 		};
@@ -183,51 +183,59 @@ namespace Chaos
 
 			void Start() override
 			{
-				_clones.clear();
+				RemoveClones();  // left over from last time and loaded again
 				const float radius = SpawnRadius(500.0f, 250.0f);
 				for (int i = 0; i < 6; ++i) {
 					if (const auto ref = Game::Spawn(Lydia(), Game::PointNearPlayer(150.0f, radius, 20.0f))) {
-						_clones.push_back(ref->GetHandle());
+						if (_clones.size() >= kMaxSaveWords) {
+							_clones.erase(_clones.begin());  // the oldest one was most likely deleted by the game
+						}
+						_clones.push_back(ref->GetFormID());
 					}
 				}
 			}
 
 			void Stop() override
 			{
-				int removed = 0;
-				for (const auto& handle : _clones) {
-					if (const auto ref = handle.get(); ref && Remove(ref.get())) {
-						++removed;
-					}
+				RemoveClones();
+				if (Game::IsWorldUnloading()) {
+					_clones.clear();
 				}
-				logger::info("lydia_invasion: removed {} of {} clones", removed, _clones.size());
-				_clones.clear();
 			}
 
+			// Clones in an unloaded cell are removed when the player returns.
+			bool NeedsCleanup() const override { return !_clones.empty(); }
 			bool HasSaveData() const override { return true; }
 			std::size_t SaveFormStride(const SaveData&) const override { return 1; }
 
 			void WriteSaveData(SaveData& a_out) const override
 			{
-				for (const auto& handle : _clones) {
-					if (const auto ref = handle.get()) {
-						a_out.push_back(ref->GetFormID());
-					}
-				}
+				a_out = _clones;
 			}
 
 			void RestoreAfterLoad(const SaveData& a_data) override
 			{
-				int removed = 0;
-				for (const auto formID : a_data) {
-					if (Remove(RE::TESForm::LookupByID<RE::TESObjectREFR>(formID))) {
-						++removed;
-					}
-				}
-				logger::info("lydia_invasion: removed {} of {} clones from the save", removed, a_data.size());
+				std::ranges::copy_if(a_data, std::back_inserter(_clones), [](RE::FormID a_id) { return (a_id >> 24) == 0xFF; });
+				RemoveClones();
 			}
 
 		private:
+			// Keep the FormID of clones that are not loaded: a handle dies with the cell, the clone comes back with it.
+			void RemoveClones()
+			{
+				int removed = 0;
+				const auto found = std::erase_if(_clones, [&](RE::FormID a_id) {
+					const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id);
+					if (ref && Remove(ref)) {
+						++removed;
+					}
+					return ref != nullptr;
+				});
+				if (found > 0) {
+					logger::info("lydia_invasion: removed {} of {} clones, {} not loaded", removed, found, _clones.size());
+				}
+			}
+
 			static RE::TESNPC* Lydia()
 			{
 				const auto npc = RE::TESForm::LookupByID<RE::TESNPC>(kLydiaNPC);
@@ -249,15 +257,15 @@ namespace Chaos
 				return Game::RemovePlaced(a_ref);  // hidden now, deleted a few seconds later
 			}
 
-			std::vector<RE::ObjectRefHandle> _clones;
+			SaveData _clones;
 		};
 	}
 
 	void AddSpawnEffects(EffectList& a_list)
 	{
 		a_list.push_back(std::make_unique<SpawnDragon>());
-		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, {}, 10 }, Game::Pool::kMonsters, 3, 5));
-		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_predators", "Wilde Bestien", "Wild Beasts", Duration::kInstant, 0.0f, {}, 9 }, Game::Pool::kPredators, 1, 3));
+		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, "ambush", 10 }, Game::Pool::kMonsters, 3, 5));
+		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_predators", "Wilde Bestien", "Wild Beasts", Duration::kInstant, 0.0f, "ambush", 9 }, Game::Pool::kPredators, 1, 3));
 		a_list.push_back(std::make_unique<AngryMob>());
 		a_list.push_back(std::make_unique<ChickenArmy>());
 		a_list.push_back(std::make_unique<CheeseRain>());

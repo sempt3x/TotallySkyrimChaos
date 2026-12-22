@@ -69,7 +69,14 @@ namespace Chaos::Overlay
 		void RenderFrame(IDXGISwapChain* a_swapChain)
 		{
 			DXGI_SWAP_CHAIN_DESC desc{};
-			if (g_failed || !IsGameSwapChain(a_swapChain, desc)) {
+			if (!IsGameSwapChain(a_swapChain, desc)) {
+				return;
+			}
+			// The whole mod runs from here. Without a HUD, effects must still end and hotkeys must still work.
+			const auto controller = Controller::GetSingleton();
+			controller->SetGameWindow(g_gameWindow);
+			controller->RequestUpdate();
+			if (g_failed) {
 				return;
 			}
 			if (!g_initialized) {
@@ -78,11 +85,8 @@ namespace Chaos::Overlay
 					return;
 				}
 				g_initialized = true;
-				Controller::GetSingleton()->SetGameWindow(g_gameWindow);
 			}
 
-			const auto controller = Controller::GetSingleton();
-			controller->RequestUpdate();
 			const auto snapshot = controller->GetSnapshot();
 
 			const auto now = std::chrono::steady_clock::now();
@@ -154,7 +158,7 @@ namespace Chaos::Overlay
 				const CrashLog::Scope step("Drawing HUD");
 				RenderFrame(a_swapChain);
 			} catch (const std::exception& e) {
-				logger::error("Overlay: {}", e.what());
+				logger::error("Overlay: {}, HUD disabled", e.what());
 				g_failed = true;
 			} catch (...) {
 				logger::error("Overlay: unknown exception, HUD disabled");

@@ -49,13 +49,15 @@ namespace ChaosConfig.Model
 					EffectDuration.Short => $"{_owner.ShortDuration.ToString("0", Loc.Culture)} s",
 					_ => $"{Info.FixedSeconds.ToString("0", Loc.Culture)} s",
 				};
-				if (Info.Id == "kill_all_npcs" || Info.Id == "one_punch") {
-					return Loc.T("Effects.QuestRisk") + " · " + duration + " · " + Info.Id;
-				}
-				if (Info.Id == "clear_inventory") {
-					return Loc.T("Effects.InventoryLoss") + " · " + Info.Id;
-				}
-				return duration + " · " + Info.Id;
+				var hint = Info.Id switch {
+					"kill_all_npcs" or "one_punch" => Loc.T("Effects.QuestRisk"),
+					"clear_inventory" => Loc.T("Effects.InventoryReturn"),
+					"god_mode" => Loc.T("Effects.GodMode"),
+					"invisible" => Loc.T("Effects.Invisible"),
+					"ignored" => Loc.T("Effects.Ignored"),
+					_ => null,
+				};
+				return (hint == null ? "" : hint + " · ") + duration + " · " + Info.Id;
 			}
 		}
 
@@ -114,7 +116,7 @@ namespace ChaosConfig.Model
 	{
 		static readonly CultureInfo s_inv = CultureInfo.InvariantCulture;
 		static readonly HashSet<string> s_transient = new HashSet<string> {
-			nameof(IsDirty), nameof(CapturingSlot), nameof(HotkeyWarnings), nameof(ChannelError), nameof(ClientIdError),
+			nameof(IsDirty), nameof(Unreadable), nameof(CapturingSlot), nameof(HotkeyWarnings), nameof(ChannelError), nameof(ClientIdError),
 			nameof(AccentError), nameof(FontWarning), nameof(AccentBrush), nameof(MajorityVoting), nameof(ChatHint),
 			nameof(EffectSummary), nameof(EffectGroups),
 			nameof(SceneModePause), nameof(SceneModeSafe), nameof(SceneModeAll),
@@ -169,6 +171,7 @@ namespace ChaosConfig.Model
 		public double ShortDuration { get => Get(30.0); set => Set(Math.Max(1.0, value)); }
 		public double InstantDisplayTime { get => Get(12.0); set => Set(Math.Max(1.0, value)); }
 		public bool StartEnabled { get => Get(true); set => Set(value); }
+		public bool TriggerCircles { get => Get(false); set => Set(value); }
 
 		/// <summary>iChaosInScenes: 0 = pause in scenes, 1 = only scene-safe effects, 2 = all effects.</summary>
 		public int ChaosInScenes { get => Get(0); set => Set(Math.Max(0, Math.Min(2, value))); }
@@ -178,19 +181,25 @@ namespace ChaosConfig.Model
 
 		// ---------------- [Hotkeys]
 
-		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login", "StreamerMode" };
+		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login", "StreamerMode", "PlayerReset" };
 
 		public string HotkeyToggle { get => Get("Ende"); set => Set(value ?? ""); }
 		public string HotkeyNext { get => Get("Bild ab"); set => Set(value ?? ""); }
 		public string HotkeyTest { get => Get("Bild auf"); set => Set(value ?? ""); }
 		public string HotkeyLogin { get => Get("Einfg"); set => Set(value ?? ""); }
 		public string HotkeyStreamerMode { get => Get("Strg+F10"); set => Set(value ?? ""); }
+		public string HotkeyPlayerReset
+		{
+			get => Get("Strg+F8");
+			set => Set(HotkeyText.TryParse(value, out var key) && key.IsQuickSaveOrLoad ? "none" : value ?? "");
+		}
 
 		public string HotkeyToggleText => HotkeyDisplay("Toggle");
 		public string HotkeyNextText => HotkeyDisplay("Next");
 		public string HotkeyTestText => HotkeyDisplay("Test");
 		public string HotkeyLoginText => HotkeyDisplay("Login");
 		public string HotkeyStreamerModeText => HotkeyDisplay("StreamerMode");
+		public string HotkeyPlayerResetText => HotkeyDisplay("PlayerReset");
 
 		/// <summary>Slot that waits for a key press ("Toggle", "Next", ...), or null.</summary>
 		public string CapturingSlot { get => Get<string>(null); set => Set(value); }
@@ -203,6 +212,7 @@ namespace ChaosConfig.Model
 			"Test" => HotkeyTest,
 			"Login" => HotkeyLogin,
 			"StreamerMode" => HotkeyStreamerMode,
+			"PlayerReset" => HotkeyPlayerReset,
 			_ => throw new ArgumentOutOfRangeException(nameof(a_slot)),
 		};
 
@@ -214,6 +224,7 @@ namespace ChaosConfig.Model
 			case "Test": HotkeyTest = a_text; break;
 			case "Login": HotkeyLogin = a_text; break;
 			case "StreamerMode": HotkeyStreamerMode = a_text; break;
+			case "PlayerReset": HotkeyPlayerReset = a_text; break;
 			default: throw new ArgumentOutOfRangeException(nameof(a_slot));
 			}
 		}
@@ -227,7 +238,16 @@ namespace ChaosConfig.Model
 		public string Channel { get => Get(""); set => Set(value ?? ""); }
 		public bool ProportionalVoting { get => Get(false); set => Set(value); }
 		public bool MajorityVoting { get => !ProportionalVoting; set => ProportionalVoting = !value; }
+		public int VoteEffectCount { get => Get(3); set => Set(Math.Clamp(value, 2, 8)); }
 		public bool RandomEffectOption { get => Get(false); set => Set(value); }
+		public string VoteNumbersDescription
+		{
+			get {
+				int size = VoteEffectCount + (RandomEffectOption ? 1 : 0);
+				return Loc.F("Vote.NumbersDesc", size, size + 1, 2 * size, Math.Max(9, 2 * size));
+			}
+		}
+
 		enum NumberMode { Fixed, Alternating, Random }
 		NumberMode VoteNumbers { get => Get(NumberMode.Alternating); set => Set(value); }
 		public bool FixedVoteNumbers { get => VoteNumbers == NumberMode.Fixed; set { if (value) VoteNumbers = NumberMode.Fixed; } }
@@ -338,11 +358,16 @@ namespace ChaosConfig.Model
 		protected override void OnValueChanged(string a_name)
 		{
 			switch (a_name) {
+			case nameof(IsDirty):
+			case nameof(Unreadable):
+				Raise(nameof(CanReload));
+				break;
 			case nameof(HotkeyToggle):
 			case nameof(HotkeyNext):
 			case nameof(HotkeyTest):
 			case nameof(HotkeyLogin):
 			case nameof(HotkeyStreamerMode):
+			case nameof(HotkeyPlayerReset):
 			case nameof(CapturingSlot):
 				foreach (var slot in HotkeySlots) {
 					Raise("Hotkey" + slot + "Text");
@@ -358,6 +383,10 @@ namespace ChaosConfig.Model
 				break;
 			case nameof(ProportionalVoting):
 				Raise(nameof(MajorityVoting));
+				break;
+			case nameof(VoteEffectCount):
+			case nameof(RandomEffectOption):
+				Raise(nameof(VoteNumbersDescription));
 				break;
 			case nameof(VoteNumbers):
 				Raise(nameof(FixedVoteNumbers));
@@ -435,8 +464,22 @@ namespace ChaosConfig.Model
 
 		public void LoadDefaults() => Load(IniFile.Empty());
 
+		/// <summary>The file exists but could not be read: the values shown are defaults, not the user's settings.</summary>
+		public bool Unreadable { get => Get(false); private set => Set(value); }
+
+		/// <summary>There is something to discard, or an unreadable INI to try again.</summary>
+		public bool CanReload => IsDirty || Unreadable;
+
+		/// <summary>Shows defaults, but blocks saving them over the settings in the file until it was read once.</summary>
+		public void LoadUnreadable()
+		{
+			LoadDefaults();
+			Unreadable = true;
+		}
+
 		public void Load(IniFile a_ini)
 		{
+			Unreadable = false;
 			_loading = true;
 			try {
 				Language = a_ini.Get("General", "sLanguage") ?? "auto";
@@ -445,6 +488,7 @@ namespace ChaosConfig.Model
 				ShortDuration = ReadDouble(a_ini, "General", "fShortDuration", 30.0);
 				InstantDisplayTime = ReadDouble(a_ini, "General", "fInstantDisplayTime", 12.0);
 				StartEnabled = ReadBool(a_ini, "General", "bStartEnabled", true);
+				TriggerCircles = ReadBool(a_ini, "General", "bTriggerCircles", false);
 				ChaosInScenes = TryParseInt(a_ini.Get("General", "iChaosInScenes"), out var scenes) ? scenes : 0;
 
 				HotkeyToggle = a_ini.Get("Hotkeys", "sToggle") ?? "Ende";
@@ -452,11 +496,13 @@ namespace ChaosConfig.Model
 				HotkeyTest = a_ini.Get("Hotkeys", "sTestMode") ?? "Bild auf";
 				HotkeyLogin = a_ini.Get("Hotkeys", "sTwitchLogin") ?? "Einfg";
 				HotkeyStreamerMode = a_ini.Get("Hotkeys", "sStreamerMode") ?? "Strg+F10";
+				HotkeyPlayerReset = a_ini.Get("Hotkeys", "sPlayerReset") ?? "Strg+F8";
 				CapturingSlot = null;
 
 				TwitchEnabled = ReadBool(a_ini, "Twitch", "bEnabled", true);
 				Channel = a_ini.Get("Twitch", "sChannel") ?? "";
 				ProportionalVoting = ReadBool(a_ini, "Twitch", "bProportionalVoting", false);
+				VoteEffectCount = int.TryParse(a_ini.Get("Twitch", "iVoteEffectCount"), NumberStyles.AllowLeadingSign, s_inv, out var count) ? count : 3;
 				RandomEffectOption = ReadBool(a_ini, "Twitch", "bRandomEffectOption", false);
 				VoteNumbers = ReadBool(a_ini, "Twitch", "bRandomVoteNumbers", false) ? NumberMode.Random :
 					ReadBool(a_ini, "Twitch", "bAlternateVoteNumbers", true) ? NumberMode.Alternating : NumberMode.Fixed;
@@ -521,6 +567,9 @@ namespace ChaosConfig.Model
 		/// <summary>Checks the input. Returns a message for the first problem, or null if everything can be saved.</summary>
 		public string Validate()
 		{
+			if (Unreadable) {
+				return Loc.T("Ini.ReloadFirst");
+			}
 			if (ChannelError.Length > 0) {
 				return Loc.F("Validate.Twitch", ChannelError);
 			}
@@ -545,6 +594,7 @@ namespace ChaosConfig.Model
 			WriteDouble(a_ini, "General", "fShortDuration", ShortDuration);
 			WriteDouble(a_ini, "General", "fInstantDisplayTime", InstantDisplayTime);
 			WriteBool(a_ini, "General", "bStartEnabled", StartEnabled);
+			WriteBool(a_ini, "General", "bTriggerCircles", TriggerCircles);
 			var currentScenes = a_ini.Get("General", "iChaosInScenes");
 			if (currentScenes == null || !TryParseInt(currentScenes, out var scenes) || Math.Max(0, Math.Min(2, scenes)) != ChaosInScenes) {
 				a_ini.Set("General", "iChaosInScenes", ChaosInScenes.ToString(s_inv));
@@ -555,10 +605,12 @@ namespace ChaosConfig.Model
 			WriteHotkey(a_ini, "sTestMode", HotkeyTest);
 			WriteHotkey(a_ini, "sTwitchLogin", HotkeyLogin);
 			WriteHotkey(a_ini, "sStreamerMode", HotkeyStreamerMode);
+			WriteHotkey(a_ini, "sPlayerReset", HotkeyPlayerReset);
 
 			WriteBool(a_ini, "Twitch", "bEnabled", TwitchEnabled);
 			WriteString(a_ini, "Twitch", "sChannel", NormalizeChannel(Channel) ?? "");
 			WriteBool(a_ini, "Twitch", "bProportionalVoting", ProportionalVoting);
+			WriteString(a_ini, "Twitch", "iVoteEffectCount", VoteEffectCount.ToString(s_inv));
 			WriteBool(a_ini, "Twitch", "bRandomEffectOption", RandomEffectOption);
 			WriteBool(a_ini, "Twitch", "bAlternateVoteNumbers", AlternateVoteNumbers);
 			WriteBool(a_ini, "Twitch", "bRandomVoteNumbers", RandomVoteNumbers);

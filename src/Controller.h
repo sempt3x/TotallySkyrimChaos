@@ -1,8 +1,12 @@
 #pragma once
 
 #include "Effects/Effect.h"
+#include "Effects/PlayerState.h"
+#include "EffectSelection.h"
 #include "EffectTimer.h"
 #include "HUDTypes.h"
+#include "PlayerReset.h"
+#include "TriggerCircles.h"
 
 namespace Chaos
 {
@@ -44,13 +48,16 @@ namespace Chaos
 		Controller() = default;
 
 		void Update();
-		void HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest);
+		void HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset);
+		bool UpdatePlayerReset(float a_delta, bool a_requested);
 		void TickActive(float a_delta);
 		void TriggerNext();  // timer ran out or "next effect" hotkey: vote winner or random effect
 		void TriggerRandom();
+		void UpdateTriggerCircles();
 		void TriggerTest();
 		bool StartEffect(Effect* a_effect);
 		void StopEffect(ActiveEffect& a_active);
+		void StopActiveEffects();
 		void StopAll();
 		void RunPendingRestore();
 		void Publish(bool a_visible, bool a_gamePaused);
@@ -78,10 +85,15 @@ namespace Chaos
 		std::vector<ActiveEffect>                           _active;  // newest first
 		std::vector<std::pair<std::string, SaveData>>       _pendingRestore;  // from the co-save, undone after the loading screen
 		float                                               _restoreWait{ 0.0f };
+		float                                               _cleanupWait{ 0.0f };
 		std::optional<std::chrono::steady_clock::time_point> _lastUpdate;
 		EffectTimer                                         _timer;
+		EffectSelection                                     _selection;
+		TriggerCircles                                      _circles;
 		bool                                                _enabled{ true };
 		bool                                                _gameLoaded{ false };
+		LoadRecovery                                        _loadRecovery;
+		PlayerReset                                         _playerReset;
 		bool                                                _lastInWorld{ false };
 		bool                                                _lastSceneLock{ false };
 		bool                                                _inScene{ false };  // the game has taken the player's controls
@@ -89,7 +101,7 @@ namespace Chaos
 		std::uint64_t                                       _triggerCount{ 0 };
 		Effect*                                             _lastEffect{ nullptr };
 		std::size_t                                         _testIndex{ 0 };
-		std::array<bool, 5>                                 _hotkeyDown{};
+		std::array<bool, 6>                                 _hotkeyDown{};
 		bool                                                _streamerMode{ false };
 		bool                                                _streamStarted{ false };
 		VoteRound                                           _vote;

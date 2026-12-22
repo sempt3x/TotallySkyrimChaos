@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tools/ConfigTool/Core/Paths.cs" Link="Core/Paths.cs" />
     <Compile Include="../../tools/ConfigTool/Core/IniFile.cs;../../tools/ConfigTool/Core/Loc.cs;../../tools/ConfigTool/Core/Strings.cs;../../tools/ConfigTool/Core/HotkeyText.cs;../../tools/ConfigTool/Core/TwitchLogin.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../../tools/ConfigTool/Model/ConfigModel.cs;../../tools/ConfigTool/Model/EffectCatalog.cs;../../tools/ConfigTool/Model/ObservableObject.cs" Link="Model/%(Filename)%(Extension)" />
     <None Include="../../data/SKSE/Plugins/TotallySkyrimChaos.ini" Link="Defaults.ini" CopyToOutputDirectory="PreserveNewest" />

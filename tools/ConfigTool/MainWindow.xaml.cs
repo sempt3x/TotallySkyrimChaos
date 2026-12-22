@@ -49,16 +49,18 @@ namespace ChaosConfig
 
 		// ------------------------------------------------------------------ INI
 
-		void OpenIni(string a_path)
+		bool OpenIni(string a_path)
 		{
 			SetIniPath(a_path);
 			try {
 				_ini = a_path != null ? IniFile.Load(a_path) : IniFile.Empty();
 				Config.Load(_ini);
+				return true;
 			} catch (Exception e) {
 				_ini = IniFile.Empty();
-				Config.Load(_ini);
+				Config.LoadUnreadable();
 				_model.Flash(() => Loc.F("Ini.ReadFailed", e.Message), true);
+				return false;
 			}
 		}
 
@@ -111,8 +113,7 @@ namespace ChaosConfig
 			Paths.RememberIni(dialog.FileName);
 			if (a_forSave) {
 				SetIniPath(dialog.FileName);
-			} else {
-				OpenIni(dialog.FileName);
+			} else if (OpenIni(dialog.FileName)) {
 				var file = dialog.FileName;
 				_model.Flash(() => Loc.F("Ini.Loaded", file), false);
 			}
@@ -120,6 +121,22 @@ namespace ChaosConfig
 		}
 
 		void OnSave(object a_sender, RoutedEventArgs a_args) => Save();
+
+		void OnCheckInstallation(object a_sender, RoutedEventArgs a_args) => _model.CheckInstallation();
+
+		void OnOpenModFolder(object a_sender, RoutedEventArgs a_args)
+		{
+			try {
+				var folder = _model.ModFolder;
+				if (!Directory.Exists(folder)) {
+					_model.Flash(() => Loc.T("Install.FolderMissing"), true);
+					return;
+				}
+				Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+			} catch (Exception e) {
+				_model.Flash(() => Loc.F("Install.OpenFailed", e.Message), true);
+			}
+		}
 
 		void OnOpenLogs(object a_sender, RoutedEventArgs a_args)
 		{
@@ -137,8 +154,9 @@ namespace ChaosConfig
 
 		void OnRevert(object a_sender, RoutedEventArgs a_args)
 		{
-			OpenIni(_model.IniPath);
-			_model.Flash(() => Loc.T("Ini.Reverted"), false);
+			if (OpenIni(_model.IniPath)) {
+				_model.Flash(() => Loc.T("Ini.Reverted"), false);
+			}
 		}
 
 		void OnChooseIni(object a_sender, RoutedEventArgs a_args)
@@ -272,6 +290,10 @@ namespace ChaosConfig
 					Alt = modifiers.HasFlag(ModifierKeys.Alt),
 				};
 				var slot = Config.CapturingSlot;
+				if (slot == "PlayerReset" && hotkey.IsQuickSaveOrLoad) {
+					_model.Flash(() => Loc.T("Keys.ResetReserved"), true);
+					return;
+				}
 				EndCapture();
 				Config.SetHotkey(slot, HotkeyText.Format(hotkey));
 				return;

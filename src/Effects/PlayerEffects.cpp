@@ -1,4 +1,8 @@
 #include "Effects/Effect.h"
+#include "Effects/EffectConflicts.h"
+#include "Effects/LastingChanges.h"
+#include "Effects/PlayerState.h"
+#include "Effects/TeleportTargets.h"
 #include "Game.h"
 
 namespace Chaos
@@ -6,13 +10,6 @@ namespace Chaos
 	namespace
 	{
 		constexpr RE::FormID kGold = 0x0000000F;
-
-		// Console "coc" targets: holds and a few villages.
-		constexpr std::array kTeleportTargets{
-			"Riverwood"sv, "Whiterun"sv, "Solitude"sv, "Windhelm"sv, "Riften"sv, "Markarth"sv,
-			"Falkreath"sv, "Dawnstar"sv, "Winterhold"sv, "Morthal"sv, "Ivarstead"sv, "Rorikstead"sv,
-			"HighHrothgar"sv
-		};
 
 		std::int32_t CountGold(RE::PlayerCharacter* a_player)
 		{
@@ -31,42 +28,11 @@ namespace Chaos
 		class InstantDeath final : public Effect
 		{
 		public:
-			InstantDeath() :
-				Effect({ "instant_death", "Sofort tot", "Instant Death", Duration::kInstant, 0.0f, {}, 2 })
-			{}
+			InstantDeath() : Effect(kInstantDeath) {}
 
 			bool CanStart() override { return !RE::PlayerCharacter::IsGodMode(); }
 
 			void Start() override { Game::RunConsoleCommand("kill", Game::Player()); }
-		};
-
-		class ClearInventory final : public Effect
-		{
-		public:
-			ClearInventory() :
-				Effect({ "clear_inventory", "Nackter Wahnsinn", "Stripped Bare", Duration::kInstant, 0.0f, {}, 4 })
-			{}
-
-			void Start() override
-			{
-				const auto player = Game::Player();
-				Game::RunConsoleCommand("unequipall", player);
-				auto       inventory = player->GetInventory();
-				int        removed = 0;
-				for (auto& [object, data] : inventory) {
-					const auto& [count, entry] = data;
-					if (!object || count <= 0) {
-						continue;
-					}
-					// Quest items and hidden (non-playable) items stay: those are what quests and other mods rely on.
-					if ((entry && entry->IsQuestObject()) || !object->GetPlayable()) {
-						continue;
-					}
-					player->RemoveItem(object, count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-					++removed;
-				}
-				logger::info("clear_inventory: removed {} item stacks", removed);
-			}
 		};
 
 		class RandomTeleport final : public Effect
@@ -76,14 +42,25 @@ namespace Chaos
 				Effect({ "random_teleport", "Schnellreise ins Ungewisse", "Fast Travel to Nowhere", Duration::kInstant, 0.0f, "travel", 6 })
 			{}
 
-			// Not during scenes/cutscenes (e.g. the Helgen cart): those disable the player's controls.
-			bool CanStart() override { return Game::AreGameplayControlsEnabled(); }
+			bool CanStart() override
+			{
+				return Game::CanTravelOnFoot() && Game::Player()->Is3DLoaded() && Game::Player()->GetParentCell()->IsAttached();
+			}
 
 			void Start() override
 			{
-				const auto target = kTeleportTargets[static_cast<std::size_t>(Game::RandomInt(0, static_cast<int>(kTeleportTargets.size()) - 1))];
-				Game::RunConsoleCommand(std::format("coc {}", target));
+				const auto player = Game::Player();
+				const auto& target = PickTeleportTarget(player->GetParentCell()->GetFormID(), _previous, Game::Rng());
+				logger::info("random_teleport: coc {}", target.editorID);
+				// Use the native COC command so a rejected destination isn't counted as a successful start.
+				if (!player->CenterOnCell(target.editorID.data())) {
+					throw std::runtime_error(std::format("Skyrim rejected coc {}", target.editorID));
+				}
+				_previous = target.cell;
 			}
+
+		private:
+			RE::FormID _previous{};
 		};
 
 		class Stumble final : public Effect
@@ -152,10 +129,9 @@ namespace Chaos
 
 			void Start() override
 			{
-				const auto avOwner = Game::Player()->AsActorValueOwner();
-				avOwner->RestoreActorValue(RE::ActorValue::kHealth, 100000.0f);
-				avOwner->RestoreActorValue(RE::ActorValue::kMagicka, 100000.0f);
-				avOwner->RestoreActorValue(RE::ActorValue::kStamina, 100000.0f);
+				Game::RefillResource(RE::ActorValue::kHealth);
+				Game::RefillResource(RE::ActorValue::kMagicka);
+				Game::RefillResource(RE::ActorValue::kStamina);
 			}
 		};
 
@@ -270,18 +246,39 @@ namespace Chaos
 			{}
 
 			void Start() override { Apply(_delta); }
-			void Stop() override { Apply(-_delta); }
+			void Stop() override
+			{
+				// Started from the main menu, a new game already has a fresh character here.
+				if (Game::IsWorldUnloading()) {
+					UndoIfApplied(_delta);
+				} else {
+					Apply(-_delta);
+				}
+			}
 
 			bool HasSaveData() const override { return true; }
 			void WriteSaveData(SaveData& a_out) const override { a_out.push_back(PackFloat(_delta)); }
 			void RestoreAfterLoad(const SaveData& a_data) override
 			{
 				if (!a_data.empty()) {
-					Apply(-UnpackFloat(a_data[0]));
+					UndoIfApplied(UnpackFloat(a_data[0]));
 				}
 			}
 
 		private:
+			void UndoIfApplied(float a_delta) const
+			{
+				const auto player = Game::Player();
+				const auto modifier = [&] {
+					return player->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult);
+				};
+				const auto before = modifier();
+				// Apply(0) still makes the game recalculate the movement speed.
+				Apply(StillApplied(before, a_delta) ? -a_delta : 0.0f);
+				logger::info("{}: speed modifier {} -> {}, speed {}", Info().id, before, modifier(),
+					player->AsActorValueOwner()->GetActorValue(RE::ActorValue::kSpeedMult));
+			}
+
 			static void Apply(float a_delta)
 			{
 				const auto player = Game::Player();
@@ -406,20 +403,25 @@ namespace Chaos
 		class GodMode final : public Effect
 		{
 		public:
-			GodMode() :
-				Effect({ "god_mode", "Unverwundbar", "Invincible", Duration::kNormal, 0.0f, {}, 6 })
-			{}
+			GodMode() : Effect(kGodMode) {}
 
 			bool CanStart() override { return !RE::PlayerCharacter::IsGodMode(); }
-			void Start() override { Game::Player()->SetGodMode(true); }
-			void Stop() override { Game::Player()->SetGodMode(false); }
+			void Start() override { _state.Ensure(RE::PlayerCharacter::IsGodMode(), Game::SetGodMode); }
+			void Tick(float) override { Start(); }
+			void Stop() override { _state.Release(Game::SetGodMode); }
+			// Menus, doors and kill moves freeze the timer without dropping the shield.
+			bool SuspendWithGame() const override { return false; }
+			void SetSuspended(bool a_paused) override { a_paused ? Stop() : Start(); }
+
+		private:
+			GodModeState _state;
 		};
 	}
 
 	void AddPlayerEffects(EffectList& a_list)
 	{
 		a_list.push_back(std::make_unique<InstantDeath>());
-		a_list.push_back(std::make_unique<ClearInventory>());
+		a_list.push_back(MakeInventoryEffect());
 		a_list.push_back(std::make_unique<RandomTeleport>());
 		a_list.push_back(std::make_unique<Stumble>(EffectInfo{ "ragdoll_player", "Über die eigenen Füße gestolpert", "Tripped Over Your Own Feet", Duration::kInstant, 0.0f, "motion", 8 }));
 		a_list.push_back(std::make_unique<Stumble>(EffectInfo{ "balance", "Gleichgewicht", "Off Balance", Duration::kCustom, 20.0f, "motion", 6 }));
@@ -433,7 +435,7 @@ namespace Chaos
 		a_list.push_back(std::make_unique<Bankrupt>());
 		a_list.push_back(std::make_unique<Butterfingers>());
 
-		a_list.push_back(std::make_unique<SpeedChange>(EffectInfo{ "speedrun", "Speedrun", "Speedrun", Duration::kNormal, 0.0f, "speed", 10 }, 300.0f));
+		a_list.push_back(std::make_unique<SpeedChange>(EffectInfo{ "speedrun", "Speedrun", "Speedrun", Duration::kNormal, 0.0f, "speed", 10 }, kSpeedrunBonus));
 		a_list.push_back(std::make_unique<SpeedChange>(EffectInfo{ "snail", "Schneckentempo", "Snail's Pace", Duration::kShort, 0.0f, "speed", 8 }, -65.0f));
 		a_list.push_back(std::make_unique<MoonJump>());
 		a_list.push_back(std::make_unique<PlayerScale>(EffectInfo{ "giant_player", "Riesen-Drachenblut", "Giant Dragonborn", Duration::kNormal, 0.0f, "scale", 8 }, 3.0f));

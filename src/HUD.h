@@ -13,9 +13,12 @@ namespace Chaos
 	// Match OBS.html. Only the screen resolution determines the size of the vote numbers.
 	struct VoteLayout
 	{
-		VoteLayout(float a_width, float a_height, float a_zoom, bool a_right) :
+		// In the shared right column, allow 52 px per choice plus the top margin,
+		// separation and room for three active effects at high zoom.
+		VoteLayout(float a_width, float a_height, float a_zoom, bool a_right, std::size_t a_count = 0) :
 			unit(a_height / 1080.0f),
-			scale(std::min({ unit * a_zoom, a_width / 1070.0f, a_height / 620.0f })),
+			scale(std::min({ unit * a_zoom, a_width / 1070.0f,
+				a_height / (a_right ? std::max(620.0f, 320.0f + 52.0f * static_cast<float>(a_count)) : 620.0f) })),
 			right(a_right),
 			edge(right ? a_width - 46.0f * scale : 46.0f * scale),
 			top(100.0f * scale),

@@ -7,8 +7,8 @@
 
 namespace Chaos
 {
-	// Temporary state owned by EveryoneAttacks. The co-save also needs the baseline
-	// for holds that had zero bounty when the fight began.
+	// Everyone Attacks You and NPCs Ignore You both need a baseline for every
+	// hold, including those with no bounty when the effect began.
 	struct AttackState
 	{
 		struct Bounty
@@ -64,9 +64,12 @@ namespace Chaos
 		{
 			a_out.insert(a_out.end(), { a_playerID, kPlayer, playerWasFighting ? 1u : 0u, 0u });
 			for (const auto& [id, bounty] : factions) {
+				if (a_out.size() + 4 > kMaxSaveWords) return;
 				a_out.insert(a_out.end(), { id, bounty.wasEnemy ? kEnemyFaction : kFaction, bounty.violent, bounty.nonViolent });
 			}
 			for (const auto& [id, actor] : actors) {
+				// A long effect across multiple cities can exceed the co-save record limit.
+				if (a_out.size() + 4 > kMaxSaveWords) return;
 				a_out.insert(a_out.end(), { id, kActor, PackFloat(actor.boost), actor.flags });
 			}
 		}
