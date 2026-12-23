@@ -31,6 +31,7 @@ namespace Chaos
 		Hotkey hotkeyTest{ 0x21 };    // Bild auf: test mode, effects in fixed order
 		Hotkey hotkeyLogin{ 0x2D };   // Einfg: Twitch login / switch account
 		Hotkey hotkeyStreamerMode{ 0x79, true };  // Ctrl+F10: switch the HUD between game and OBS
+		Hotkey hotkeyEffectMenu{ 0x76, true };    // Ctrl+F7: pick one particular effect
 		Hotkey hotkeyPlayerReset{ 0x77, true };   // Ctrl+F8: recover the player, including after death
 
 		// [Twitch]

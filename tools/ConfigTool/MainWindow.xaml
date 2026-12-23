@@ -273,6 +273,13 @@
                                                 ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
                                     </StackPanel>
                                 </c:SettingRow>
+                                <c:SettingRow Title="{c:Tr Keys.EffectMenu}" Description="{c:Tr Keys.EffectMenuDesc}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource KeyButton}" Tag="EffectMenu" Click="OnHotkeyClick" Content="{Binding Config.HotkeyEffectMenuText}" />
+                                        <Button Style="{StaticResource IconButton}" Margin="8,0,0,0" Tag="EffectMenu" Click="OnHotkeyClear"
+                                                ContentTemplate="{StaticResource ClearGlyph}" Content="" ToolTip="{c:Tr Keys.Clear}" AutomationProperties.Name="{c:Tr Keys.Clear}" />
+                                    </StackPanel>
+                                </c:SettingRow>
                                 <c:SettingRow Title="{c:Tr Keys.PlayerReset}" Description="{c:Tr Keys.PlayerResetDesc}">
                                     <StackPanel Orientation="Horizontal">
                                         <Button Style="{StaticResource KeyButton}" Tag="PlayerReset" Click="OnHotkeyClick" Content="{Binding Config.HotkeyPlayerResetText}" />

@@ -4,6 +4,9 @@
 #include "Effects/EffectConflicts.h"
 #include "Effects/LastingChanges.h"
 #include "Effects/PlayerState.h"
+#include "Effects/SpawnLimit.h"
+
+#undef GetObject  // Windows macro, hides BSScript::Variable::GetObject
 
 namespace Chaos::Game
 {
@@ -13,6 +16,9 @@ namespace Chaos::Game
 		std::vector<RE::TESBoundObject*> g_monsters;
 		std::vector<RE::TESBoundObject*> g_predators;
 		std::vector<RE::TESBoundObject*> g_humanoids;
+		std::vector<RE::TESBoundObject*> g_attackers;
+		std::vector<RE::TESBoundObject*> g_women;
+		std::vector<RE::TESBoundObject*> g_men;
 		std::vector<RE::TESBoundObject*> g_food;
 		std::vector<RE::TESBoundObject*> g_healingPotions;
 		std::vector<RE::TESBoundObject*> g_staminaPotions;
@@ -50,6 +56,68 @@ namespace Chaos::Game
 				break;
 			}
 		}
+	}
+
+	namespace
+	{
+		using Template = RE::ACTOR_BASE_DATA::TEMPLATE_USE_FLAG;
+
+		bool IsMortal(const RE::TESNPC* a_npc)
+		{
+			return !a_npc->IsEssential() && !a_npc->IsProtected() && !a_npc->IsGhost() && !a_npc->IsInvulnerable();
+		}
+
+		bool TakesFromTemplate(const RE::TESNPC* a_npc, Template a_part)
+		{
+			return a_npc->baseTemplateForm && a_npc->actorData.templateUseFlags.any(a_part);
+		}
+
+		// With inherited AI data the value in the record itself means nothing.
+		bool IsPeaceful(const RE::TESNPC* a_npc)
+		{
+			return !TakesFromTemplate(a_npc, Template::kAIData) && !a_npc->aiData.aggression1 && !a_npc->aiData.aggression2;
+		}
+
+		bool CanAttack(const RE::TESNPC* a_npc, const RE::TESRace* a_race)
+		{
+			using Flag = RE::RACE_DATA::Flag;
+			// Fish on dry land and grazing cows are no ambush.
+			return IsMortal(a_npc) && !IsPeaceful(a_npc) && a_race->data.flags.any(Flag::kWalks, Flag::kFlies) &&
+			       a_race->data.flags.none(Flag::kImmobile);
+		}
+
+		bool CanJoinCrowd(const RE::TESNPC* a_npc, const RE::TESRace* a_race)
+		{
+			const auto name = a_npc->GetName();
+			// Templates decide about sex and looks only when placed. Members of a crime faction would report the player.
+			return IsMortal(a_npc) && name && *name && !TakesFromTemplate(a_npc, Template::kTraits) && !a_npc->crimeFaction &&
+			       a_npc->defaultOutfit && !a_npc->defaultOutfit->outfitItems.empty() && !a_race->HasKeywordByEditorID("Vampire");
+		}
+
+		void CallPapyrus(RE::Actor* a_actor, const char* a_function, RE::BSScript::IFunctionArguments* a_args)
+		{
+			const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			RE::BSScript::Variable self;
+			self.Pack(a_actor);
+			auto object = self.IsObject() ? self.GetObject() : nullptr;
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+			if (!vm || !object || !vm->DispatchMethodCall(object, a_function, a_args, callback)) {
+				logger::warn("Papyrus call {} failed for {:08X}", a_function, a_actor->GetFormID());
+			}
+		}
+	}
+
+	void KeepNearPlayer(RE::Actor* a_actor, float a_radius)
+	{
+		// Without an offset the NPC simply stops at the edge of the radius, on the side it came from.
+		// A real offset would turn with the player and send everyone running on every look around.
+		CallPapyrus(a_actor, "KeepOffsetFromActor", RE::MakeFunctionArguments(static_cast<RE::Actor*>(Player()),
+			0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, a_radius + 150.0f, float{ a_radius }));
+	}
+
+	void StopKeepingNear(RE::Actor* a_actor)
+	{
+		CallPapyrus(a_actor, "ClearKeepOffsetFromActor", RE::MakeFunctionArguments());
 	}
 
 	RE::PlayerCharacter* Player()
@@ -187,6 +255,23 @@ namespace Chaos::Game
 		return { pos.x + std::sin(heading) * dist, pos.y + std::cos(heading) * dist, pos.z + a_zOffset };
 	}
 
+	std::optional<RE::NiPoint3> ReachablePoint(float a_minDist, float a_maxDist)
+	{
+		const auto player = Player();
+		if (!player) {
+			return std::nullopt;
+		}
+		const auto from = player->GetPosition();
+		for (int i = 0; i < 10; ++i) {
+			auto to = PointNearPlayer(a_minDist, a_maxDist, 0.0f);
+			if (player->CanNavigateToPosition(from, to) && to.GetDistance(from) >= std::min(a_minDist, 100.0f) &&
+				to.GetDistance(from) <= a_maxDist + 100.0f && std::abs(to.z - from.z) < 280.0f) {
+				return to;
+			}
+		}
+		return std::nullopt;
+	}
+
 	std::vector<RE::Actor*> GetNearbyActors(float a_radius, bool a_includeDead)
 	{
 		std::vector<RE::Actor*> result;
@@ -207,10 +292,41 @@ namespace Chaos::Game
 		return result;
 	}
 
+	namespace
+	{
+		SpawnLimit g_spawnLimit;
+
+		double Seconds()
+		{
+			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+	}
+
+	bool HasRoomForActors()
+	{
+		std::vector<std::uint32_t> nearby;
+		if (const auto processLists = RE::ProcessLists::GetSingleton()) {
+			processLists->ForEachHighActor([&](RE::Actor* a_actor) {
+				if (a_actor && a_actor->IsDynamicForm() && a_actor->Is3DLoaded() && !a_actor->IsDisabled() && !a_actor->IsDead()) {
+					nearby.push_back(a_actor->GetFormID());
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+		}
+		return g_spawnLimit.HasRoom(std::move(nearby), Seconds(), [](RE::FormID a_id) {
+			const auto actor = RE::TESForm::LookupByID<RE::Actor>(a_id);
+			return actor && !actor->IsDeleted() && !actor->IsDisabled() && !actor->IsDead();
+		});
+	}
+
 	RE::TESObjectREFR* Spawn(RE::TESBoundObject* a_base, const RE::NiPoint3& a_pos)
 	{
 		const auto player = Player();
 		if (!player || !a_base) {
+			return nullptr;
+		}
+		if (a_base->Is(RE::FormType::NPC) && !HasRoomForActors()) {
+			logger::info("Spawn skipped: already {} placed actors nearby", SpawnLimit::kMaxActors);
 			return nullptr;
 		}
 		const auto ref = player->PlaceObjectAtMe(a_base, false);
@@ -218,6 +334,7 @@ namespace Chaos::Game
 			return nullptr;
 		}
 		if (const auto actor = ref->As<RE::Actor>()) {
+			g_spawnLimit.Placed(actor->GetFormID(), Seconds());
 			actor->SetPosition(a_pos, true);
 		} else {
 			ref->SetPosition(a_pos);
@@ -343,6 +460,7 @@ namespace Chaos::Game
 	{
 		g_worldUnloading = a_unloading;
 		g_removals.clear();  // references of the old world are gone after the load
+		g_spawnLimit.Clear();
 	}
 
 	bool IsWorldUnloading() { return g_worldUnloading; }
@@ -378,6 +496,9 @@ namespace Chaos::Game
 		g_monsters.clear();
 		g_predators.clear();
 		g_humanoids.clear();
+		g_attackers.clear();
+		g_women.clear();
+		g_men.clear();
 		g_food.clear();
 		g_healingPotions.clear();
 		g_staminaPotions.clear();
@@ -389,6 +510,7 @@ namespace Chaos::Game
 			return;
 		}
 
+		std::vector<RE::TESBoundObject*> civilWomen, civilMen;
 		for (const auto npc : dataHandler->GetFormArray<RE::TESNPC>()) {
 			if (!npc || npc->IsDeleted() || npc->IsPlayer() || npc->IsUnique() || npc->IsSummonable()) {
 				continue;
@@ -403,16 +525,34 @@ namespace Chaos::Game
 				"WolfRace"sv, "TrollRace"sv, "TrollFrostRace"sv, "FrostbiteSpiderRace"sv, "FrostbiteSpiderRaceLarge"sv
 			};
 			if (const auto id = race->GetFormEditorID(); id && std::ranges::find(predators, id) != predators.end() &&
-				!npc->IsEssential() && !npc->IsProtected() && !npc->IsGhost() && !npc->IsInvulnerable()) {
+				IsMortal(npc)) {
 				g_predators.push_back(npc);
 			}
 			if (race->HasKeywordByEditorID("ActorTypeDragon")) {
 				g_dragons.push_back(npc);
 			} else if (race->HasKeywordByEditorID("ActorTypeNPC")) {
 				g_humanoids.push_back(npc);
+				if (CanJoinCrowd(npc, race)) {
+					const bool woman = npc->GetSex() == RE::SEX::kFemale;
+					(woman ? g_women : g_men).push_back(npc);
+					if (IsPeaceful(npc)) {
+						(woman ? civilWomen : civilMen).push_back(npc);
+					}
+				}
 			} else if (race->HasAnyKeywordByEditorID({ "ActorTypeUndead"sv, "ActorTypeDaedra"sv, "ActorTypeDwarven"sv, "ActorTypeCreature"sv, "ActorTypeAnimal"sv })) {
 				g_monsters.push_back(npc);
+				if (CanAttack(npc, race)) {
+					g_attackers.push_back(npc);
+				}
 			}
+		}
+		// Prefer townsfolk to bandits, as long as there are enough different faces.
+		constexpr std::size_t enough = 10;
+		if (civilWomen.size() >= enough) {
+			g_women = std::move(civilWomen);
+		}
+		if (civilMen.size() >= enough) {
+			g_men = std::move(civilMen);
 		}
 
 		for (const auto item : dataHandler->GetFormArray<RE::AlchemyItem>()) {
@@ -428,6 +568,7 @@ namespace Chaos::Game
 
 		logger::info("Spawn pools: {} dragons, {} monsters, {} predators, {} humanoids, {} food items",
 			g_dragons.size(), g_monsters.size(), g_predators.size(), g_humanoids.size(), g_food.size());
+		logger::info("Spawn pools: {} attackers, {} women, {} men", g_attackers.size(), g_women.size(), g_men.size());
 		logger::info("Bottle types: {} healing, {} stamina, {} magicka, {} poisons",
 			g_healingPotions.size(), g_staminaPotions.size(), g_magickaPotions.size(), g_poisons.size());
 	}
@@ -443,6 +584,12 @@ namespace Chaos::Game
 			return g_predators;
 		case Pool::kHumanoids:
 			return g_humanoids;
+		case Pool::kAttackers:
+			return g_attackers;
+		case Pool::kWomen:
+			return g_women;
+		case Pool::kMen:
+			return g_men;
 		case Pool::kHealingPotions:
 			return g_healingPotions;
 		case Pool::kStaminaPotions:

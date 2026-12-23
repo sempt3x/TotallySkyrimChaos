@@ -177,6 +177,7 @@ namespace Chaos
 				                 key == "stwitchlogin"  ? &hotkeyLogin :
 				                 key == "sstreamermode" ? &hotkeyStreamerMode :
 				                 key == "splayerreset"  ? &hotkeyPlayerReset :
+				                 key == "seffectmenu"   ? &hotkeyEffectMenu :
 				                                          nullptr;
 				if (target) {
 					if (const auto hotkey = Hotkey::Parse(value)) {
@@ -257,9 +258,9 @@ namespace Chaos
 		logger::info("Config loaded: interval {}s, timed {}s, short {}s, {} effect overrides, scenes: {}",
 			effectInterval, timedDuration, shortDuration, effectWeights.size(),
 			chaosInScenes == 0 ? "pause" : chaosInScenes == 1 ? "safe effects only" : "all effects");
-		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}], streamer mode [{}], player reset [{}]",
+		logger::info("Hotkeys: pause/resume [{}], next effect [{}], test mode [{}], Twitch login [{}], streamer mode [{}], player reset [{}], effect menu [{}]",
 			hotkeyToggle.DisplayName(), hotkeyNext.DisplayName(), hotkeyTest.DisplayName(), hotkeyLogin.DisplayName(),
-			hotkeyStreamerMode.DisplayName(), hotkeyPlayerReset.DisplayName());
+			hotkeyStreamerMode.DisplayName(), hotkeyPlayerReset.DisplayName(), hotkeyEffectMenu.DisplayName());
 		if (VotingEnabled()) {
 			logger::info("Twitch voting: channel #{}, up to {} effects, {} voting{}{}", twitchChannel, voteEffectCount,
 				proportionalVoting ? "proportional" : "majority",

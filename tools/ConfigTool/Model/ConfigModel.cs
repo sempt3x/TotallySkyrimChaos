@@ -181,13 +181,14 @@ namespace ChaosConfig.Model
 
 		// ---------------- [Hotkeys]
 
-		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login", "StreamerMode", "PlayerReset" };
+		public static readonly string[] HotkeySlots = { "Toggle", "Next", "Test", "Login", "StreamerMode", "PlayerReset", "EffectMenu" };
 
 		public string HotkeyToggle { get => Get("Ende"); set => Set(value ?? ""); }
 		public string HotkeyNext { get => Get("Bild ab"); set => Set(value ?? ""); }
 		public string HotkeyTest { get => Get("Bild auf"); set => Set(value ?? ""); }
 		public string HotkeyLogin { get => Get("Einfg"); set => Set(value ?? ""); }
 		public string HotkeyStreamerMode { get => Get("Strg+F10"); set => Set(value ?? ""); }
+		public string HotkeyEffectMenu { get => Get("Strg+F7"); set => Set(value ?? ""); }
 		public string HotkeyPlayerReset
 		{
 			get => Get("Strg+F8");
@@ -200,6 +201,7 @@ namespace ChaosConfig.Model
 		public string HotkeyLoginText => HotkeyDisplay("Login");
 		public string HotkeyStreamerModeText => HotkeyDisplay("StreamerMode");
 		public string HotkeyPlayerResetText => HotkeyDisplay("PlayerReset");
+		public string HotkeyEffectMenuText => HotkeyDisplay("EffectMenu");
 
 		/// <summary>Slot that waits for a key press ("Toggle", "Next", ...), or null.</summary>
 		public string CapturingSlot { get => Get<string>(null); set => Set(value); }
@@ -213,6 +215,7 @@ namespace ChaosConfig.Model
 			"Login" => HotkeyLogin,
 			"StreamerMode" => HotkeyStreamerMode,
 			"PlayerReset" => HotkeyPlayerReset,
+			"EffectMenu" => HotkeyEffectMenu,
 			_ => throw new ArgumentOutOfRangeException(nameof(a_slot)),
 		};
 
@@ -225,6 +228,7 @@ namespace ChaosConfig.Model
 			case "Login": HotkeyLogin = a_text; break;
 			case "StreamerMode": HotkeyStreamerMode = a_text; break;
 			case "PlayerReset": HotkeyPlayerReset = a_text; break;
+			case "EffectMenu": HotkeyEffectMenu = a_text; break;
 			default: throw new ArgumentOutOfRangeException(nameof(a_slot));
 			}
 		}
@@ -368,6 +372,7 @@ namespace ChaosConfig.Model
 			case nameof(HotkeyLogin):
 			case nameof(HotkeyStreamerMode):
 			case nameof(HotkeyPlayerReset):
+			case nameof(HotkeyEffectMenu):
 			case nameof(CapturingSlot):
 				foreach (var slot in HotkeySlots) {
 					Raise("Hotkey" + slot + "Text");
@@ -497,6 +502,7 @@ namespace ChaosConfig.Model
 				HotkeyLogin = a_ini.Get("Hotkeys", "sTwitchLogin") ?? "Einfg";
 				HotkeyStreamerMode = a_ini.Get("Hotkeys", "sStreamerMode") ?? "Strg+F10";
 				HotkeyPlayerReset = a_ini.Get("Hotkeys", "sPlayerReset") ?? "Strg+F8";
+				HotkeyEffectMenu = a_ini.Get("Hotkeys", "sEffectMenu") ?? "Strg+F7";
 				CapturingSlot = null;
 
 				TwitchEnabled = ReadBool(a_ini, "Twitch", "bEnabled", true);
@@ -606,6 +612,7 @@ namespace ChaosConfig.Model
 			WriteHotkey(a_ini, "sTwitchLogin", HotkeyLogin);
 			WriteHotkey(a_ini, "sStreamerMode", HotkeyStreamerMode);
 			WriteHotkey(a_ini, "sPlayerReset", HotkeyPlayerReset);
+			WriteHotkey(a_ini, "sEffectMenu", HotkeyEffectMenu);
 
 			WriteBool(a_ini, "Twitch", "bEnabled", TwitchEnabled);
 			WriteString(a_ini, "Twitch", "sChannel", NormalizeChannel(Channel) ?? "");

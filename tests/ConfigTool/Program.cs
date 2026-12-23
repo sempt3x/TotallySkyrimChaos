@@ -78,13 +78,24 @@ resetKeys.Save(keyIni);
 resetKeys.Load(keyIni);
 Check(resetKeys.HotkeyPlayerResetText == Loc.T("Keys.None"), "Disable reset");
 
+Check(model.HotkeyEffectMenuText == "Ctrl+F7" && ini.Get("Hotkeys", "sEffectMenu") == "Strg+F7", "Bundled effect menu key");
+var menuIni = IniFile.Empty();
+resetKeys.Load(menuIni);
+Check(resetKeys.HotkeyEffectMenuText == "Ctrl+F7", "Old INI gets the effect menu key");
+resetKeys.SetHotkey("EffectMenu", "Ctrl+F8");
+Check(resetKeys.IsDirty && resetKeys.HotkeyWarnings.Contains("Effect menu"), "Warn about duplicate menu binding");
+resetKeys.SetHotkey("EffectMenu", "Shift+F6");
+resetKeys.Save(menuIni);
+resetKeys.Load(menuIni);
+Check(resetKeys.HotkeyEffectMenuText == "Shift+F6" && resetKeys.HotkeyWarnings.Length == 0, "Round-trip effect menu key");
+
 var effects = model.AllEffects.ToDictionary(e => e.Info.Id);
 var stripped = effects["clear_inventory"];
 Check(stripped.Info.Duration == EffectDuration.Short && stripped.Meta.Contains("30 s") && stripped.Meta.Contains("favorites"), "Temporary inventory effect");
 model.ShortDuration = 17;
 Check(stripped.Meta.Contains("17 s"), "Stripped Bare uses the configured short duration");
 model.ShortDuration = 30;
-Check(effects.Count == 63 && effects.Count == EffectCatalog.All.Count, "Effect catalog size");
+Check(effects.Count == 64 && effects.Count == EffectCatalog.All.Count, "Effect catalog size");
 var invisible = effects["invisible"];
 var ignored = effects["ignored"];
 Check(invisible.Name == "Invisible" && invisible.Info.Group == "PLAYER" && invisible.Meta.Contains("Silent"), "Invisible and silent");
@@ -104,7 +115,7 @@ foreach (string id in bottleIds) {
     Check(item.Enabled && item.Info.Group == "PLAYER" && item.Info.Duration == EffectDuration.Instant, $"Bottle effect {id}");
 }
 Check(!effects.ContainsKey("dance") && ini.Get("Effects", "dance") == null, "Removed dance effect");
-foreach (string id in new[] { "spawn_predators", "battle_music", "npc_flee", "shorter_interval", "longer_interval" }) {
+foreach (string id in new[] { "spawn_predators", "surprise_colleagues", "battle_music", "npc_flee", "shorter_interval", "longer_interval" }) {
     Check(effects[id].Enabled, $"New default effect {id}");
 }
 foreach (var (id, effect) in effects) {

@@ -6,20 +6,9 @@ namespace Chaos
 {
 	namespace
 	{
-		// Choose ground the player could walk to rather than a random point inside a wall or over a cliff.
 		std::optional<RE::NiPoint3> BlinkTarget()
 		{
-			const auto player = Game::Player();
-			const auto from = player->GetPosition();
-			const float radius = Game::IsPlayerInExterior() ? 1400.0f : 550.0f;
-			for (int i = 0; i < 10; ++i) {
-				auto to = Game::PointNearPlayer(140.0f, radius, 0.0f);
-				if (player->CanNavigateToPosition(from, to) && to.GetDistance(from) >= 100.0f &&
-					to.GetDistance(from) <= radius + 100.0f && std::abs(to.z - from.z) < 280.0f) {
-					return to;
-				}
-			}
-			return std::nullopt;
+			return Game::ReachablePoint(140.0f, Game::IsPlayerInExterior() ? 1400.0f : 550.0f);
 		}
 
 		class Blink final : public Effect

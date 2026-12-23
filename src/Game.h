@@ -31,12 +31,21 @@ namespace Chaos::Game
 	// Point around the player: a_spreadDeg = 0 -> straight ahead, 180 -> anywhere around.
 	[[nodiscard]] RE::NiPoint3 PointNearPlayer(float a_minDist, float a_maxDist, float a_zOffset, float a_spreadDeg = 180.0f);
 
+	// Ground the player could walk to in a straight line, so nothing ends up inside a wall or over a cliff.
+	[[nodiscard]] std::optional<RE::NiPoint3> ReachablePoint(float a_minDist, float a_maxDist);
+
 	// Actors
 	[[nodiscard]] std::vector<RE::Actor*> GetNearbyActors(float a_radius, bool a_includeDead = false);
 
 	// Spawning (PlaceAtMe on the player, then moved to a_pos)
+	// Actors: returns nullptr once SpawnLimit::kMaxActors placed ones are alive nearby.
 	RE::TESObjectREFR* Spawn(RE::TESBoundObject* a_base, const RE::NiPoint3& a_pos);
 	RE::Actor*         SpawnActor(RE::TESNPC* a_npc, const RE::NiPoint3& a_pos);
+	[[nodiscard]] bool HasRoomForActors();
+
+	// Skyrim's own follow movement (Papyrus: KeepOffsetFromActor). a_radius = how close is close enough.
+	void KeepNearPlayer(RE::Actor* a_actor, float a_radius);
+	void StopKeepingNear(RE::Actor* a_actor);
 
 	// Movement speed changes only apply after the carry weight changes.
 	void RefreshMovementSpeed(RE::Actor* a_actor);
@@ -66,6 +75,9 @@ namespace Chaos::Game
 		kMonsters,
 		kPredators,
 		kHumanoids,
+		kAttackers,  // everything in kMonsters that can walk or fly and puts up a fight
+		kWomen,      // adults with their own face and clothes, safe to place as harmless extras
+		kMen,
 		kFood,
 		kHealingPotions,
 		kStaminaPotions,

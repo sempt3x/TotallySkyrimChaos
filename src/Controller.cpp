@@ -50,6 +50,13 @@ namespace Chaos
 			}
 			return false;
 		}
+
+		bool CanStartNow(Effect* a_effect)
+		{
+			bool result = false;
+			Guarded(a_effect, "CanStart", [&] { result = (!a_effect->SpawnsActors() || Game::HasRoomForActors()) && a_effect->CanStart(); });
+			return result;
+		}
 	}
 
 	Controller* Controller::GetSingleton()
@@ -80,6 +87,11 @@ namespace Chaos
 			}
 			logger::info("  effect {:<18} weight {:>3}  {}", effect->Info().id, effect->weight, effect->Name());
 		}
+		_menuEffects.clear();
+		for (const auto& effect : _effects) {
+			_menuEffects.push_back(effect.get());
+		}
+		std::ranges::sort(_menuEffects, {}, [](const Effect* effect) { return EffectMenu::SortKey(effect->Name()); });
 		_enabled = config.startEnabled;
 		_streamerMode = config.streamerMode;
 		CrashLog::Event(std::format("HUD: {}, scale {:.2f}, voting {}", _streamerMode ? "OBS only" : "in game",
@@ -231,7 +243,8 @@ namespace Chaos
 		bool triggerNow = false;
 		bool triggerTest = false;
 		bool resetPlayer = false;
-		HandleHotkeys(triggerNow, triggerTest, resetPlayer);
+		bool toggleMenu = false;
+		HandleHotkeys(triggerNow, triggerTest, resetPlayer, toggleMenu);
 
 		const auto ui = RE::UI::GetSingleton();
 		const auto player = Game::Player();
@@ -297,6 +310,12 @@ namespace Chaos
 				TriggerNext();
 			}
 		}
+		if (toggleMenu && inWorld) {
+			_menu.Toggle();
+		}
+		// Arrows and Enter belong to Skyrim while one of its own lists is open, even if the game keeps running.
+		UpdateEffectMenu(delta, canRun && !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) && !ui->IsItemMenuOpen() &&
+			!ui->IsApplicationMenuOpen() && !ui->IsModalMenuOpen() && !ui->IsMenuOpen(RE::Console::MENU_NAME));
 
 		const bool suspend = !canRun || !_enabled;
 		// Keep stealth and invincibility through interactions. Don't start a suspended effect
@@ -316,12 +335,13 @@ namespace Chaos
 			if (Config::Get().VotingEnabled() && !_vote.open) {
 				OpenVoteRound();
 			}
-			if (_timer.Advance(delta)) {
+			// A random effect in the middle would spoil a test, so the countdown waits for the menu to close.
+			if (!_menu.open && _timer.Advance(delta)) {
 				TriggerNext();
 			}
 		}
 		if (Config::Get().triggerCircles) {
-			if (suspend || _inScene) {
+			if (suspend || _inScene || _menu.open) {
 				_circles.Interrupt();
 			} else {
 				UpdateTriggerCircles();
@@ -331,7 +351,66 @@ namespace Chaos
 		Publish(inWorld, gamePaused);
 	}
 
-	void Controller::HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset)
+	void Controller::UpdateEffectMenu(float a_delta, bool a_accept)
+	{
+		const bool foreground = _window.load() && ::GetForegroundWindow() == static_cast<HWND>(_window.load());
+		const auto isDown = [&](int a_vk) { return foreground && (::GetAsyncKeyState(a_vk) & 0x8000) != 0; };
+		const EffectMenu::Keys keys{ isDown(VK_UP), isDown(VK_DOWN), isDown(VK_LEFT), isDown(VK_RIGHT), isDown(VK_RETURN) };
+		if (_menu.Update(keys, a_delta, _menuEffects.size(), a_accept && foreground)) {
+			ToggleFromMenu(_menuEffects[_menu.selected]);
+		}
+	}
+
+	void Controller::ToggleFromMenu(Effect* a_effect)
+	{
+		const auto& info = a_effect->Info();
+		const auto  say = [&](std::string a_text) {
+			logger::info("[Menu] '{}': {}", info.id, a_text);
+			_menu.Say(std::move(a_text));
+		};
+		if (!_enabled) {
+			say(TrFormat("Chaos ist pausiert. {} setzt es fort.", "Chaos is paused. {} resumes it.",
+				Config::Get().hotkeyToggle.DisplayName(IsEnglish())));
+			return;
+		}
+		if (const auto it = std::ranges::find(_active, a_effect, &ActiveEffect::effect); it != _active.end()) {
+			if (a_effect->IsTimed()) {
+				it->remaining = 0.0f;  // the regular tick ends it, like an expired timer
+				say(std::string(Tr("Beendet", "Stopped")));
+				return;
+			}
+			// Instant effects only linger in the list. Make room to trigger them again right away.
+			StopEffect(*it);
+			_active.erase(it);
+		}
+		if (!AllowedInScene(a_effect)) {
+			say(std::string(Tr("Nicht während einer Szene möglich", "Not available during a scene")));
+			return;
+		}
+		if (HasConflict(info)) {
+			const auto blocker = std::ranges::find_if(_active, [&](const auto& active) { return BlocksStart(active.effect->Info(), info); });
+			say(blocker != _active.end() ?
+					TrFormat("Verträgt sich nicht mit: {}", "Conflicts with: {}", blocker->effect->Name()) :
+					std::string(Tr("Gerade durch einen anderen Effekt oder God Mode gesperrt", "Blocked by another effect or God Mode right now")));
+			return;
+		}
+		if (a_effect->SpawnsActors() && !Game::HasRoomForActors()) {
+			say(std::string(Tr("Hier ist es schon voll genug. Besiege erst ein paar Gegner.", "It is crowded enough here. Defeat a few enemies first.")));
+			return;
+		}
+		if (!CanStartNow(a_effect)) {
+			say(std::string(Tr("Hier oder in dieser Situation nicht möglich", "Not possible here or in this situation")));
+			return;
+		}
+		// Effects that are off by default cause permanent damage. A slip of the finger must not be enough.
+		if (info.defaultWeight == 0 && !_menu.Confirmed()) {
+			_menu.Say(std::string(Tr("Folgen sind dauerhaft! Enter noch einmal drücken.", "This is permanent! Press Enter again.")), true);
+			return;
+		}
+		say(std::string(StartEffect(a_effect) ? Tr("Gestartet", "Started") : Tr("Start fehlgeschlagen, siehe Log", "Could not start, see the log")));
+	}
+
+	void Controller::HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset, bool& a_menu)
 	{
 		const auto window = static_cast<HWND>(_window.load());
 		const auto ui = RE::UI::GetSingleton();
@@ -353,6 +432,7 @@ namespace Chaos
 
 		const auto& config = Config::Get();
 		a_reset = pressed(config.hotkeyPlayerReset, 5);
+		a_menu = pressed(config.hotkeyEffectMenu, 6);
 		if (pressed(config.hotkeyToggle, 0)) {
 			_enabled = !_enabled;
 			CrashLog::Event(_enabled ? "Chaos resumed" : "Chaos paused");
@@ -410,9 +490,7 @@ namespace Chaos
 				return !IsActive(effect) && AllowedInScene(effect) && !HasConflict(effect->Info());
 			},
 			[](Effect* effect) {
-				bool canStart = false;
-				Guarded(effect, "CanStart", [&] { canStart = effect->CanStart(); });
-				return canStart;
+				return CanStartNow(effect);
 			});
 	}
 
@@ -428,9 +506,7 @@ namespace Chaos
 		if (a_effect->weight <= 0 || IsActive(a_effect) || !AllowedInScene(a_effect) || HasConflict(info)) {
 			return false;
 		}
-		bool canStart = false;
-		Guarded(a_effect, "CanStart", [&] { canStart = a_effect->CanStart(); });
-		return canStart;
+		return CanStartNow(a_effect);
 	}
 
 	void Controller::TriggerNext()
@@ -499,9 +575,7 @@ namespace Chaos
 				logger::info("[Test] '{}' skipped: not during scenes (iChaosInScenes = 1)", effect->Info().id);
 				continue;
 			}
-			bool canStart = false;
-			Guarded(effect, "CanStart", [&] { canStart = effect->CanStart(); });
-			if (!canStart) {
+			if (!CanStartNow(effect)) {
 				logger::info("[Test] '{}' skipped: cannot start here", effect->Info().id);
 				continue;
 			}
@@ -541,7 +615,7 @@ namespace Chaos
 			Game::RunLater(0.65f, [this, a_effect, start] {
 				if (AllowedInScene(a_effect) && !HasConflict(a_effect->Info())) {
 					Guarded(a_effect, "Repeat", [&] {
-						if (a_effect->CanStart()) {
+						if (CanStartNow(a_effect)) {
 							CrashLog::Event(std::format("Repeating {}", a_effect->Info().id));
 							start();
 						}
@@ -760,8 +834,8 @@ namespace Chaos
 		}
 		// An incomplete inventory return still owns the stored items after timeout.
 		return std::ranges::any_of(_effects, [&](const auto& effect) {
-			// NPCs left behind in another cell (effects without a group) don't block anything.
-			return effect->NeedsCleanup() && !effect->Info().group.empty() && BlocksStart(effect->Info(), a_info);
+			// NPCs left behind in another cell don't block anything.
+			return effect->NeedsCleanup() && effect->CleanupBlocks() && BlocksStart(effect->Info(), a_info);
 		});
 	}
 
@@ -827,6 +901,21 @@ namespace Chaos
 				vote.options.push_back(HUDVoteOption{
 					_vote.numbers[i],
 					std::string(option ? option->Name() : Tr("Zufälliger Effekt", "Random effect")) });
+			}
+		}
+
+		if (_menu.open && a_visible) {
+			auto& menu = snapshot.menu;
+			menu.shown = true;
+			menu.count = _menuEffects.size();
+			menu.position = std::min(_menu.selected + 1, menu.count);
+			menu.message = _menu.Message();
+			const auto first = _menu.First(menu.count);
+			for (auto i = first; i < std::min(first + EffectMenu::kRows, menu.count); ++i) {
+				const auto effect = _menuEffects[i];
+				const auto active = std::ranges::find(_active, effect, &ActiveEffect::effect);
+				const bool running = effect->IsTimed() && active != _active.end();
+				menu.rows.push_back({ std::string(effect->Name()), i == _menu.selected, running, running ? std::max(0.0f, active->remaining) : 0.0f });
 			}
 		}
 

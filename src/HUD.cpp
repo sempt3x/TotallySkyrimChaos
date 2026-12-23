@@ -366,12 +366,15 @@ namespace Chaos
 					cx - 250 * s, cx + (500 * p - 250) * s, Accent(), fade, s);
 			}
 		}
+		const auto& config = Config::Get();
+		const auto choices = a_snapshot.InGame() && a_snapshot.vote.shown ? a_snapshot.vote.options.size() : 0;
+		const VoteLayout layout{ a_width, a_height, config.uiScale, config.votePanelRight, choices };
 		if (!_font || !a_snapshot.InGame()) {
 			Hide();
+			DrawEffectMenu(a_drawList, a_snapshot, layout, a_height);
 			return;
 		}
 
-		const auto& config = Config::Get();
 		const float scale = (a_height / 1080.0f) * config.uiScale;
 
 		if (a_snapshot.triggerCount != _lastTrigger) {
@@ -388,8 +391,6 @@ namespace Chaos
 		if (!a_snapshot.chaosEnabled) {
 			DrawPausedBanner(a_drawList, a_width, scale);
 		}
-		const auto choices = a_snapshot.vote.shown ? a_snapshot.vote.options.size() : 0;
-		const VoteLayout layout{ a_width, a_height, config.uiScale, config.votePanelRight, choices };
 		if (config.showEffectList) {
 			const float listScale = layout.right && choices ? layout.scale : scale;
 			DrawEntries(a_drawList, a_snapshot, a_width, listScale, a_delta, layout.EffectOffset(choices));
@@ -399,6 +400,71 @@ namespace Chaos
 		} else {
 			_voteRound = 0;
 		}
+		DrawEffectMenu(a_drawList, a_snapshot, layout, a_height);
+	}
+
+	void HUD::DrawEffectMenu(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, const VoteLayout& a_layout, float a_height)
+	{
+		const auto& menu = a_snapshot.menu;
+		if (!_font || !a_snapshot.visible || !menu.shown) {
+			return;
+		}
+		const float s = std::min(a_layout.scale, a_height / 640.0f);
+		const float width = 440.0f * s;
+		const float padding = 18.0f * s;
+		const float rowHeight = 31.0f * s;
+		const float header = 50.0f * s;
+		const float footer = 62.0f * s;
+		const float height = header + rowHeight * static_cast<float>(menu.rows.size()) + footer;
+		const float y0 = a_height - 130.0f * a_layout.unit - height;  // above Skyrim's magicka bar
+		float       x0 = 46.0f * s;
+		// Many voting choices on the left reach further down than the menu starts. Step aside.
+		const auto choices = a_snapshot.InGame() && a_snapshot.vote.shown && !a_layout.right ? a_snapshot.vote.options.size() : 0;
+		if (choices && a_layout.RowTop(choices) > y0) {
+			x0 += 520.0f * a_layout.scale;
+		}
+		const float x1 = x0 + width;
+		const float line = std::max(1.0f, 1.2f * s);
+
+		// Long texts shrink to the available width instead of running out of the panel.
+		const auto text = [&](ImFont* a_font, float a_size, float a_x, float a_y, float a_maxWidth, Color a_color, std::string_view a_text) {
+			const float full = SpacedTextWidth(a_font, a_size, a_text, 0.4f * s);
+			const float fit = full > a_maxWidth ? a_maxWidth / full : 1.0f;
+			DrawSpacedText(a_drawList, a_font, a_size * fit, { a_x, a_y + a_size * (1.0f - fit) * 0.5f }, Col(a_color, 1.0f), 1.0f, a_text, 0.4f * s * fit, s);
+		};
+		const auto rightText = [&](ImFont* a_font, float a_size, float a_y, Color a_color, std::string_view a_text) {
+			const float textWidth = SpacedTextWidth(a_font, a_size, a_text, 0.4f * s);
+			text(a_font, a_size, x1 - padding - textWidth, a_y, textWidth + 1.0f, a_color, a_text);
+		};
+
+		a_drawList->AddRectFilled({ x0, y0 }, { x1, y0 + height }, Col(kBlack, 0.78f));
+		text(_fontHeader, 25.0f * s, x0 + padding, y0 + 11.0f * s, width, kWhite, ToUpper(Tr("Effekt starten", "Start effect")));
+		rightText(_font, 19.0f * s, y0 + 16.0f * s, kGrey, std::format("{} / {}", menu.position, menu.count));
+		FadeLineFrom(a_drawList, x0 + padding, x1 - padding, y0 + header - 5.0f * s, line, kText, 0.7f);
+
+		float y = y0 + header;
+		for (const auto& row : menu.rows) {
+			if (row.selected) {
+				HGradient(a_drawList, x0, x1, y, y + rowHeight, kWhite, 0.24f, 0.06f);
+				Diamond(a_drawList, { x0 + padding * 0.5f, y + rowHeight * 0.5f }, 4.0f * s, Col(kWhite, 1.0f));
+			}
+			const float textY = y + (rowHeight - 23.0f * s) * 0.5f;
+			text(row.selected ? _fontVote : _font, 23.0f * s, x0 + padding, textY, width - 2.0f * padding - (row.running ? 70.0f * s : 0.0f),
+				row.selected ? kWhite : row.running ? Accent() : kGrey, row.name);
+			if (row.running) {
+				rightText(_fontVote, 20.0f * s, textY + 1.5f * s, Accent(), std::format("{:.0f} s", std::ceil(row.remaining)));
+			}
+			y += rowHeight;
+		}
+
+		FadeLineFrom(a_drawList, x0 + padding, x1 - padding, y + 5.0f * s, line, kText, 0.7f);
+		const bool hasMessage = !menu.message.empty();
+		text(hasMessage ? _fontHeader : _font, 18.0f * s, x0 + padding, y + 12.0f * s, width - 2.0f * padding, hasMessage ? kWhite : kGrey,
+			hasMessage ? std::string_view(menu.message) :
+			             Tr("Pfeiltasten: auswählen und blättern  ·  Enter: starten / beenden", "Arrow keys: select and page  ·  Enter: start / stop"));
+		text(_font, 16.0f * s, x0 + padding, y + 35.0f * s, width - 2.0f * padding, kGrey,
+			TrFormat("Countdown angehalten  ·  {} schließt das Menü", "Countdown on hold  ·  {} closes the menu",
+				Config::Get().hotkeyEffectMenu.DisplayName(IsEnglish())));
 	}
 
 	void HUD::DrawTimerBar(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_scale)

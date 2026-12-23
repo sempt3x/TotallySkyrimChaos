@@ -69,11 +69,15 @@ namespace Chaos
 
 		// All callbacks run on the game's main thread.
 		[[nodiscard]] virtual bool CanStart() { return true; }
+		// Needs free places for new actors (Game::HasRoomForActors). The controller checks that before CanStart.
+		[[nodiscard]] virtual bool SpawnsActors() const { return false; }
 		virtual void               Start() = 0;
 		virtual void               Tick([[maybe_unused]] float a_delta) {}
 		virtual void               Stop() {}
 		// If Stop could not return borrowed items, keep the record and retry outside the effect timer.
 		[[nodiscard]] virtual bool NeedsCleanup() const { return false; }
+		// Whether that leftover still keeps conflicting effects from starting.
+		[[nodiscard]] virtual bool CleanupBlocks() const { return !_info.group.empty(); }
 		// Release transient overrides in menus and while chaos is paused.
 		[[nodiscard]] virtual bool SuspendWithGame() const { return true; }
 		virtual void SetSuspended([[maybe_unused]] bool a_paused) {}

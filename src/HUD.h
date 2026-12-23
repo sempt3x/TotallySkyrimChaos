@@ -68,6 +68,7 @@ namespace Chaos
 		void DrawPausedBanner(ImDrawList* a_drawList, float a_width, float a_scale);
 		void DrawEntries(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, float a_width, float a_scale, float a_delta, float a_offset);
 		void DrawVotePanel(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, const VoteLayout& a_layout, float a_delta);
+		void DrawEffectMenu(ImDrawList* a_drawList, const HUDSnapshot& a_snapshot, const VoteLayout& a_layout, float a_height);
 
 		ImFont*             _font{ nullptr };        // body text
 		ImFont*             _fontHeader{ nullptr };  // headings

@@ -110,7 +110,7 @@ namespace ChaosConfig.Core
 		static HttpClient CreateClient()
 		{
 			var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-			client.DefaultRequestHeaders.UserAgent.ParseAdd("TotallySkyrimChaos-Konfig/0.6.10");
+			client.DefaultRequestHeaders.UserAgent.ParseAdd("TotallySkyrimChaos-Konfig/0.6.13");
 			return client;
 		}
 

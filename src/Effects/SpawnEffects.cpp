@@ -51,6 +51,7 @@ namespace Chaos
 			{
 				return Game::IsPlayerInExterior() && !Game::GetPool(Game::Pool::kDragons).empty();
 			}
+			bool SpawnsActors() const override { return true; }
 
 			void Start() override
 			{
@@ -68,6 +69,7 @@ namespace Chaos
 			{}
 
 			bool CanStart() override { return !Game::GetPool(_pool).empty(); }
+			bool SpawnsActors() const override { return true; }
 
 			void Start() override
 			{
@@ -85,6 +87,65 @@ namespace Chaos
 			int _min, _max;
 		};
 
+		// A big mixed crowd. Draws races first: picking NPCs directly would mostly give draugr.
+		class SurpriseColleagues final : public Effect
+		{
+		public:
+			SurpriseColleagues() :
+				Effect({ "surprise_colleagues", "Überraschungs-Kollegen", "Surprise Colleagues", Duration::kInstant, 0.0f, "ambush", 7 })
+			{}
+
+			bool CanStart() override { return !Game::GetPool(Game::Pool::kAttackers).empty(); }
+			bool SpawnsActors() const override { return true; }
+
+			void Start() override
+			{
+				const bool outside = Game::IsPlayerInExterior();
+				auto guests = Mix(static_cast<std::size_t>(outside ? Game::RandomInt(10, 14) : Game::RandomInt(7, 9)));
+				// Small waves avoid a frame hitch. Each one arrives before the previous one attacks (0.75 s),
+				// so a truce can never slip in between.
+				constexpr std::size_t perWave = 3;
+				for (std::size_t i = 0; i < guests.size(); i += perWave) {
+					std::vector wave(guests.begin() + i, guests.begin() + std::min(i + perWave, guests.size()));
+					Game::RunLater(0.25f * static_cast<float>(i / perWave), [wave = std::move(wave), outside] {
+						const float radius = outside ? 1000.0f : 400.0f;
+						for (const auto base : wave) {
+							auto pos = Game::ReachablePoint(radius * 0.4f, radius);
+							if (pos) {
+								pos->z += 20.0f;
+							}
+							const auto ref = Game::Spawn(base, pos ? *pos : Game::PointNearPlayer(radius * 0.3f, radius * 0.6f, 50.0f));
+							Game::AttackPlayerWhenReady(ref ? ref->As<RE::Actor>() : nullptr, "surprise_colleagues");
+						}
+					});
+				}
+			}
+
+		private:
+			static std::vector<RE::TESBoundObject*> Mix(std::size_t a_count)
+			{
+				static const auto byRace = [] {
+					std::unordered_map<RE::TESRace*, std::vector<RE::TESBoundObject*>> races;
+					for (const auto base : Game::GetPool(Game::Pool::kAttackers)) {
+						races[base->As<RE::TESNPC>()->GetRace()].push_back(base);
+					}
+					std::vector<std::vector<RE::TESBoundObject*>> result;
+					for (auto& [race, members] : races) {
+						result.push_back(std::move(members));
+					}
+					return result;
+				}();
+				std::vector<std::size_t> order(byRace.size());
+				std::iota(order.begin(), order.end(), std::size_t{ 0 });
+				std::ranges::shuffle(order, Game::Rng());
+				std::vector<RE::TESBoundObject*> result;
+				for (std::size_t i = 0; !order.empty() && i < a_count; ++i) {
+					result.push_back(Game::RandomElement(byRace[order[i % order.size()]]));
+				}
+				return result;
+			}
+		};
+
 		class AngryMob final : public Effect
 		{
 		public:
@@ -93,6 +154,7 @@ namespace Chaos
 			{}
 
 			bool CanStart() override { return !Game::GetPool(Game::Pool::kHumanoids).empty(); }
+			bool SpawnsActors() const override { return true; }
 
 			void Start() override
 			{
@@ -113,6 +175,7 @@ namespace Chaos
 			{}
 
 			bool CanStart() override { return FindChicken() != nullptr; }
+			bool SpawnsActors() const override { return true; }
 
 			void Start() override
 			{
@@ -180,6 +243,7 @@ namespace Chaos
 			{}
 
 			bool CanStart() override { return Lydia() != nullptr; }
+			bool SpawnsActors() const override { return true; }
 
 			void Start() override
 			{
@@ -266,6 +330,7 @@ namespace Chaos
 		a_list.push_back(std::make_unique<SpawnDragon>());
 		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_monsters", "Hinterhalt!", "Ambush!", Duration::kInstant, 0.0f, "ambush", 10 }, Game::Pool::kMonsters, 3, 5));
 		a_list.push_back(std::make_unique<SpawnMonsters>(EffectInfo{ "spawn_predators", "Wilde Bestien", "Wild Beasts", Duration::kInstant, 0.0f, "ambush", 9 }, Game::Pool::kPredators, 1, 3));
+		a_list.push_back(std::make_unique<SurpriseColleagues>());
 		a_list.push_back(std::make_unique<AngryMob>());
 		a_list.push_back(std::make_unique<ChickenArmy>());
 		a_list.push_back(std::make_unique<CheeseRain>());

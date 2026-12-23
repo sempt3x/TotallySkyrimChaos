@@ -2,6 +2,7 @@
 
 #include "Effects/Effect.h"
 #include "Effects/PlayerState.h"
+#include "EffectMenu.h"
 #include "EffectSelection.h"
 #include "EffectTimer.h"
 #include "HUDTypes.h"
@@ -48,7 +49,9 @@ namespace Chaos
 		Controller() = default;
 
 		void Update();
-		void HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset);
+		void HandleHotkeys(bool& a_triggerNow, bool& a_triggerTest, bool& a_reset, bool& a_menu);
+		void UpdateEffectMenu(float a_delta, bool a_accept);
+		void ToggleFromMenu(Effect* a_effect);  // starts the effect or ends it if it is running
 		bool UpdatePlayerReset(float a_delta, bool a_requested);
 		void TickActive(float a_delta);
 		void TriggerNext();  // timer ran out or "next effect" hotkey: vote winner or random effect
@@ -101,7 +104,9 @@ namespace Chaos
 		std::uint64_t                                       _triggerCount{ 0 };
 		Effect*                                             _lastEffect{ nullptr };
 		std::size_t                                         _testIndex{ 0 };
-		std::array<bool, 6>                                 _hotkeyDown{};
+		EffectMenu                                          _menu;
+		std::vector<Effect*>                                _menuEffects;  // alphabetical
+		std::array<bool, 7>                                 _hotkeyDown{};
 		bool                                                _streamerMode{ false };
 		bool                                                _streamStarted{ false };
 		VoteRound                                           _vote;

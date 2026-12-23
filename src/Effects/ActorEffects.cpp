@@ -1,4 +1,5 @@
 #include "Effects/AttackState.h"
+#include "Effects/CrowdState.h"
 #include "Effects/Effect.h"
 #include "Effects/EffectConflicts.h"
 #include "Effects/LastingChanges.h"
@@ -401,109 +402,236 @@ namespace Chaos
 			}
 		};
 
-		// Move invisible path targets around the player. The actors themselves still follow the navmesh.
+		// Everyone suitable nearby comes running and stays around the player. Temporary extras fill up the crowd.
 		class Crowd final : public Effect
 		{
 		public:
-			Crowd(EffectInfo a_info, RE::SEX a_sex) : Effect(a_info), _sex(a_sex) {}
+			Crowd(EffectInfo a_info, RE::SEX a_sex) :
+				Effect(a_info), _sex(a_sex), _pool(a_sex == RE::SEX::kFemale ? Game::Pool::kWomen : Game::Pool::kMen)
+			{}
 
 			bool CanStart() override
 			{
-				return Marker() && std::ranges::any_of(Game::GetNearbyActors(3500.0f), [this](auto actor) { return Eligible(actor); });
+				return !Game::GetPool(_pool).empty() ||
+				       std::ranges::any_of(Game::GetNearbyActors(kRecruitRadius), [this](auto actor) { return CanRecruit(actor); });
 			}
 
 			void Start() override
 			{
-				_elapsed = _wait = 0.0f;
-				for (auto actor : Game::GetNearbyActors(3500.0f)) {
-					if (Eligible(actor)) {
-						if (auto marker = Game::Spawn(Marker(), Game::Player()->GetPosition())) {
-							_pairs.push_back(actor->GetFormID());
-							_pairs.push_back(marker->GetFormID());
-						}
-					}
-				}
+				RemoveLeftovers();
+				_members.clear();
+				_placed = 0;
+				_elapsed = kStep;
 			}
 
 			void Tick(float a_delta) override
 			{
 				_elapsed += a_delta;
-				_wait -= a_delta;
-				if (_wait > 0) {
+				const auto player = Game::Player();
+				if (_elapsed < kStep || !player->GetParentCell() || !player->Is3DLoaded()) {
 					return;
 				}
-				_wait = 0.55f;
-				const auto player = Game::Player();
-				const auto origin = player->GetPosition();
-				for (std::size_t i = 0; i + 1 < _pairs.size(); i += 2) {
-					const auto actor = RE::TESForm::LookupByID<RE::Actor>(_pairs[i]);
-					const auto marker = FindMarker(_pairs[i + 1]);
-					if (!marker || !Eligible(actor) || !actor->Is3DLoaded() ||
-						(marker->GetParentCell() != player->GetParentCell() &&
-						 (!player->GetWorldspace() || player->GetWorldspace() != marker->GetWorldspace()))) {
+				const float step = std::exchange(_elapsed, 0.0f);
+				Recruit();
+
+				std::size_t present = 0;
+				for (std::size_t i = 0; i < _members.size(); ++i) {
+					auto& member = _members[i];
+					const auto actor = RE::TESForm::LookupByID<RE::Actor>(member.form);
+					member.age += step;
+					if (!CanWalk(actor)) {
+						present += member.Arriving() ? 1 : 0;
+						if (std::exchange(member.following, false) && actor && actor->Is3DLoaded()) {
+							Game::StopKeepingNear(actor);
+						}
 						continue;
 					}
-					const float angle = 1.65f * _elapsed + std::numbers::pi_v<float> * 2.0f * static_cast<float>(i) / static_cast<float>(_pairs.size());
-					const float radius = 175.0f + static_cast<float>(i % 6) * 27.0f;
-					marker->SetPosition({ origin.x + radius * std::cos(angle), origin.y + radius * std::sin(angle), origin.z });
-					actor->StartPathToReference(marker, 1.0f);
+					++present;
+					const float distance = actor->GetPosition().GetDistance(player->GetPosition());
+					switch (member.Advance(step, distance, actor->IsMoving())) {
+					case CrowdMember::Step::kPath:
+						if (actor->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+							actor->InitiateGetUpPackage();  // the next attempt finds them standing
+						} else {
+							actor->StartPathToReference(player, 1.0f);
+						}
+						break;
+					case CrowdMember::Step::kFollow:
+						// Several rings, otherwise everyone pushes for the same spot.
+						Game::KeepNearPlayer(actor, 110.0f + 40.0f * static_cast<float>(i % 4));
+						break;
+					case CrowdMember::Step::kRelease:
+						Game::StopKeepingNear(actor);
+						break;
+					case CrowdMember::Step::kRelocate:
+						if (const auto target = SpawnPoint()) {
+							actor->SetPosition(*target, true);
+						}
+						break;
+					default:
+						break;
+					}
+				}
+
+				// A few per step instead of one large frame hitch. After a door or fast travel the crowd fills up again.
+				const std::size_t wanted = Game::IsPlayerInExterior() ? 16 : 10;
+				for (int i = 0; i < 2 && present < wanted && _placed < kMaxPlaced; ++i, ++present) {
+					Place();
 				}
 			}
 
 			void Stop() override
 			{
-				if (!Game::IsWorldUnloading()) {
-					RestoreAfterLoad(_pairs);
+				if (Game::IsWorldUnloading()) {
+					_leftovers.clear();
+				} else {
+					for (const auto& member : _members) {
+						if (member.spawned) {
+							_leftovers.push_back(member.form);
+						} else {
+							ResumeRoutine(member.form);
+						}
+					}
+					RemoveLeftovers();
 				}
-				_pairs.clear();
+				_members.clear();
 			}
 
+			// Menus freeze the game anyway. Sending everyone home for each opened chest would break up the crowd.
+			bool SuspendWithGame() const override { return false; }
 			void SetSuspended(bool a_paused) override
 			{
 				if (a_paused && !Game::IsWorldUnloading()) {
-					for (std::size_t i = 0; i + 1 < _pairs.size(); i += 2) {
-						ResumeRoutine(_pairs[i]);
+					for (auto& member : _members) {
+						ResumeRoutine(member.form);
+						member.Reset();
 					}
 				}
-				_wait = 0;
+				_elapsed = kStep;
 			}
 
-			bool HasSaveData() const override { return !_pairs.empty(); }
+			// Extras in an unloaded cell are removed when the player returns.
+			bool NeedsCleanup() const override { return !_leftovers.empty(); }
+			bool CleanupBlocks() const override { return false; }
+			bool HasSaveData() const override { return !_members.empty() || !_leftovers.empty(); }
 			std::size_t SaveFormStride(const SaveData&) const override { return 1; }
-			void WriteSaveData(SaveData& a_out) const override { a_out = _pairs; }
+			void WriteSaveData(SaveData& a_out) const override
+			{
+				CrowdRecord record;
+				record.spawned = _leftovers;
+				for (const auto& member : _members) {
+					(member.spawned ? record.spawned : record.locals).push_back(member.form);
+				}
+				record.Write(a_out);
+			}
 			void RestoreAfterLoad(const SaveData& a_data) override
 			{
-				for (std::size_t i = 0; i + 1 < a_data.size(); i += 2) {
-					ResumeRoutine(a_data[i]);
-					Game::RemovePlaced(FindMarker(a_data[i + 1]));
+				auto record = CrowdRecord::Read(a_data);
+				for (const auto id : record.locals) {
+					ResumeRoutine(id);
+					Game::RemovePlaced(FindOldMarker(id));
 				}
+				_leftovers.insert(_leftovers.end(), record.spawned.begin(), record.spawned.end());
+				RemoveLeftovers();
 			}
 
 		private:
+			static constexpr float       kStep = 0.25f;
+			static constexpr float       kRecruitRadius = 3500.0f;
+			static constexpr std::size_t kMaxMembers = 60;
+			static constexpr int         kMaxPlaced = 36;  // per run, however often the player changes places
+
+			static bool CanWalk(RE::Actor* a_actor)
+			{
+				return IsNpc(a_actor) && a_actor->Is3DLoaded() && !a_actor->IsInCombat() && !a_actor->GetCurrentScene() && !a_actor->IsOnMount();
+			}
+
+			bool CanRecruit(RE::Actor* a_actor) const
+			{
+				return CanWalk(a_actor) && !a_actor->IsChild() && !a_actor->IsHostileToActor(Game::Player()) &&
+				       a_actor->GetActorBase() && a_actor->GetActorBase()->GetSex() == _sex;
+			}
+
+			void Recruit()
+			{
+				for (const auto actor : Game::GetNearbyActors(kRecruitRadius)) {
+					const auto id = actor->GetFormID();
+					if (_members.size() < kMaxMembers && CanRecruit(actor) &&
+						std::ranges::find(_members, id, &CrowdMember::form) == _members.end() && std::ranges::find(_leftovers, id) == _leftovers.end()) {
+						_members.push_back({ .form = id });
+					}
+				}
+			}
+
+			static std::optional<RE::NiPoint3> SpawnPoint()
+			{
+				const bool outside = Game::IsPlayerInExterior();
+				auto       point = Game::ReachablePoint(outside ? 350.0f : 160.0f, outside ? 1100.0f : 450.0f);
+				if (point) {
+					point->z += 10.0f;
+				}
+				return point;
+			}
+
+			void Place()
+			{
+				++_placed;
+				const auto point = SpawnPoint();
+				const auto ref = Game::Spawn(Game::RandomElement(Game::GetPool(_pool)), point ? *point : Game::PointNearPlayer(120.0f, 220.0f, 20.0f));
+				const auto actor = ref ? ref->As<RE::Actor>() : nullptr;
+				if (!actor) {
+					return;
+				}
+				// Harmless and neutral towards everyone, only this copy and never the shared NPC base.
+				actor->AsActorValueOwner()->SetActorValue(RE::ActorValue::kAggression, 0.0f);
+				std::vector<RE::TESFaction*> factions;
+				actor->VisitFactions([&](RE::TESFaction* faction, std::int8_t rank) {
+					if (faction && rank >= 0) {
+						factions.push_back(faction);
+					}
+					return false;
+				});
+				for (const auto faction : factions) {
+					actor->RemoveFromFaction(faction);
+				}
+				_members.push_back({ .form = actor->GetFormID(), .spawned = true });
+			}
+
+			// Keep the FormID of extras that are not loaded: a handle dies with the cell, the NPC comes back with it.
+			void RemoveLeftovers()
+			{
+				std::erase_if(_leftovers, [this](RE::FormID a_id) {
+					const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id);
+					// IDs of placed references are reused, so check that this is still one of ours.
+					if (ref && ref->IsDynamicForm() && std::ranges::find(Game::GetPool(_pool), ref->GetBaseObject()) != Game::GetPool(_pool).end()) {
+						Game::RemovePlaced(ref);
+					}
+					return ref != nullptr;
+				});
+			}
+
 			static void ResumeRoutine(RE::FormID a_actor)
 			{
 				if (auto actor = RE::TESForm::LookupByID<RE::Actor>(a_actor); IsNpc(actor) && actor->Is3DLoaded()) {
+					Game::StopKeepingNear(actor);
 					actor->EvaluatePackage(true);
 				}
 			}
 
-			static RE::TESObjectSTAT* Marker() { return RE::TESForm::LookupByID<RE::TESObjectSTAT>(0x3B); } // Skyrim.esm XMarker
-
-			static RE::TESObjectREFR* FindMarker(RE::FormID a_id)
+			// Up to 0.6.10 every NPC followed an invisible XMarker.
+			static RE::TESObjectREFR* FindOldMarker(RE::FormID a_id)
 			{
-				auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id);
-				return ref && ref->IsDynamicForm() && ref->GetBaseObject() == Marker() ? ref : nullptr;
+				const auto ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id);
+				const auto base = ref && ref->IsDynamicForm() ? ref->GetBaseObject() : nullptr;
+				return base && base->GetFormID() == CrowdRecord::kSeparator ? ref : nullptr;
 			}
 
-			bool Eligible(RE::Actor* a_actor) const
-			{
-				return IsNpc(a_actor) && !a_actor->IsChild() && !a_actor->IsInCombat() && !a_actor->GetCurrentScene() &&
-				       a_actor->GetActorBase() && a_actor->GetActorBase()->GetSex() == _sex;
-			}
-
-			RE::SEX _sex;
-			SaveData _pairs;
-			float _elapsed{}, _wait{};
+			RE::SEX                  _sex;
+			Game::Pool               _pool;
+			std::vector<CrowdMember> _members;
+			SaveData                 _leftovers;
+			int                      _placed{};
+			float                    _elapsed{};
 		};
 
 		void Kill(RE::Actor* a_actor, RE::Actor* a_killer)

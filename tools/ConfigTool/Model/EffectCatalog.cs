@@ -31,6 +31,7 @@ namespace ChaosConfig.Model
 			E("spawn_dragon", "Ein Drache! Schon wieder?!", "A Dragon! Again?!", "SPAWNS", EffectDuration.Instant, 6),
 			E("spawn_monsters", "Hinterhalt!", "Ambush!", "SPAWNS", EffectDuration.Instant, 10),
 			E("spawn_predators", "Wilde Bestien", "Wild Beasts", "SPAWNS", EffectDuration.Instant, 9),
+			E("surprise_colleagues", "Überraschungs-Kollegen", "Surprise Colleagues", "SPAWNS", EffectDuration.Instant, 7),
 			E("angry_mob", "Wütender Mob", "Angry Mob", "SPAWNS", EffectDuration.Instant, 8),
 			E("chicken_army", "Hühner-Armee", "Chicken Army", "SPAWNS", EffectDuration.Instant, 10),
 			E("cheese_rain", "Käseregen", "It's Raining Cheese", "SPAWNS", EffectDuration.Instant, 10),

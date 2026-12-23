@@ -1,12 +1,15 @@
 #include "Config.h"
 #include "Effects/AttackState.h"
+#include "Effects/CrowdState.h"
 #include "Effects/Effect.h"
 #include "Effects/EffectConflicts.h"
 #include "Effects/InventoryState.h"
 #include "Effects/LastingChanges.h"
 #include "Effects/PlayerState.h"
+#include "Effects/SpawnLimit.h"
 #include "Effects/Stealth.h"
 #include "Effects/TeleportTargets.h"
+#include "EffectMenu.h"
 #include "EffectSelection.h"
 #include "EffectTimer.h"
 #include "HUD.h"
@@ -99,7 +102,7 @@ namespace
 		const auto peace = timed("pacifist", "combat");
 		const auto flee = timed("npc_flee", "combat");
 		Check(bothWays(peace, punch) && !BlocksStart(Stealth::kInvisible, punch), "Sneak attacks remain possible");
-		for (const auto id : { "spawn_dragon", "spawn_monsters", "spawn_predators", "angry_mob" }) {
+		for (const auto id : { "spawn_dragon", "spawn_monsters", "spawn_predators", "surprise_colleagues", "angry_mob" }) {
 			const EffectInfo spawn{ id, {}, {}, Duration::kInstant, 0.0f, "ambush" };
 			for (const auto& truce : { peace, Stealth::kIgnored, Stealth::kInvisible }) {
 				Check(BlocksStart(truce, spawn) && PreventsAttack(truce, id), "New and queued attacks respect protection");
@@ -114,6 +117,143 @@ namespace
 		Check(BlocksStart(inventory, jail) && BlocksStart(Stealth::kIgnored, jail), "Jail conflicts with storage and bounty protection");
 		Check(BlocksStart(inventory, EffectInfo{ "butterfingers", {}, {} }) &&
 			BlocksStart(inventory, EffectInfo{ "bankrupt", {}, {} }) && !BlocksStart(inventory, bottles), "Stored gear is protected, new loot allowed");
+	}
+
+	void TestCrowd()
+	{
+		using Step = CrowdMember::Step;
+		CrowdMember local{ .form = 0x1234 };
+		Check(local.Advance(0.25f, 2000.0f, false) == Step::kPath, "Set off right away");
+		int paths = 0;
+		for (int i = 0; i < 11; ++i) {
+			paths += local.Advance(0.25f, 1500.0f, true) == Step::kPath;
+		}
+		Check(paths == 0, "Never cut a running path short every half second");
+		Check(local.Advance(0.25f, 1500.0f, true) == Step::kPath, "Follow a player who moved on");
+		for (int i = 0; i < 5; ++i) {
+			Check(local.Advance(0.25f, 1500.0f, false) == Step::kNone, "Give a new path time to start");
+		}
+		Check(local.Advance(0.25f, 1500.0f, false) == Step::kPath, "Try again when standing still");
+		Check(local.Advance(0.25f, 400.0f, true) == Step::kFollow && local.following, "Hand over to following close by");
+		for (const float distance : { 200.0f, 460.0f, 890.0f }) {
+			Check(local.Advance(0.25f, distance, true) == Step::kNone, "One order is enough while following");
+		}
+		Check(local.Advance(0.25f, 1200.0f, true) == Step::kRelease && !local.following, "Release before walking a path again");
+		Check(local.Advance(0.25f, 1200.0f, true) == Step::kPath, "New path right after the release");
+		for (int i = 0; i < 80; ++i) {
+			Check(local.Advance(0.25f, 1200.0f, false) != Step::kRelocate, "Never teleport the game's own NPCs");
+		}
+
+		CrowdMember extra{ .form = 0xFF001234, .spawned = true };
+		int moved = 0;
+		for (int i = 0; i < 40; ++i) {
+			moved += extra.Advance(0.25f, 1200.0f, false) == Step::kRelocate;
+		}
+		Check(moved == 1, "Bring a stuck extra closer after eight seconds");
+		Check(extra.Arriving() && !local.Arriving(), "Loading extras already count");
+		extra.age = 3.0f;
+		Check(!extra.Arriving(), "Replace extras that never show up");
+
+		SaveData data;
+		CrowdRecord{ { 0x1234, 0xFF000001 }, { 0xFF000002, 0xFF000003 } }.Write(data);
+		auto record = CrowdRecord::Read(data);
+		Check(record.locals == SaveData{ 0x1234, 0xFF000001 } && record.spawned == SaveData{ 0xFF000002, 0xFF000003 }, "Crowd survives a save");
+		data.push_back(0x1234);
+		Check(CrowdRecord::Read(data).spawned.size() == 2, "Never delete an NPC that belongs to the game");
+		record = CrowdRecord::Read({ 0x1234, 0xFF000010, 0x5678, 0xFF000011 });
+		Check(record.locals.size() == 4 && record.spawned.empty(), "Saves up to 0.6.10 only hold locals and markers");
+		CrowdRecord{}.Write(data);
+		Check(CrowdRecord::Read(data).locals.empty() && CrowdRecord::Read({}).spawned.empty(), "Empty crowd");
+	}
+
+	void TestSpawnLimit()
+	{
+		constexpr auto limit = SpawnLimit::kMaxActors;
+		const auto alive = [](std::uint32_t) { return true; };
+		std::vector<std::uint32_t> nearby(limit - 1);
+		std::iota(nearby.begin(), nearby.end(), 0xFF000000u);
+		SpawnLimit spawns;
+		Check(spawns.HasRoom({}, 0.0, alive) && spawns.HasRoom(nearby, 0.0, alive), "Room below the limit");
+		spawns.Placed(nearby.front(), 0.0);
+		Check(spawns.HasRoom(nearby, 1.0, alive), "An actor known to both lists counts once");
+		spawns.Placed(0xFF001000, 1.0);
+		Check(!spawns.HasRoom(nearby, 1.0, alive), "A placed actor counts before the game has loaded it");
+		Check(spawns.HasRoom(nearby, 1.1 + SpawnLimit::kLoadTime, alive), "Actors left behind elsewhere free their place");
+		spawns.Placed(0xFF001000, 10.0);
+		Check(spawns.HasRoom(nearby, 10.0, [](std::uint32_t id) { return id != 0xFF001000; }), "Dead actors free their place");
+
+		// The crash report: nine quick starts from the menu with 14 monsters each.
+		SpawnLimit burst;
+		std::size_t placed = 0;
+		for (std::uint32_t i = 0; i < 9 * 14; ++i) {
+			const double now = 0.013 * i;
+			if (burst.HasRoom({}, now, alive)) {
+				burst.Placed(0xFF000000u + i, now);
+				++placed;
+			}
+		}
+		Check(placed == limit, "Repeated menu starts stop at the limit");
+		burst.Clear();
+		Check(burst.HasRoom({}, 2.0, alive), "Loading a save starts from zero");
+	}
+
+	void TestEffectMenu()
+	{
+		EffectMenu menu;
+		constexpr std::size_t count = 64;
+		const auto press = [&](std::optional<EffectMenu::Key> key, float dt = 0.016f, bool accept = true) {
+			EffectMenu::Keys keys{};
+			if (key) {
+				keys[*key] = true;
+			}
+			return menu.Update(keys, dt, count, accept);
+		};
+		Check(!press(EffectMenu::kEnter), "A closed menu starts nothing");
+		menu.Toggle();
+		Check(!press(EffectMenu::kEnter), "Enter held while opening must be released first");
+		press({});
+		Check(press(EffectMenu::kEnter) && !press(EffectMenu::kEnter, 5.0f), "One start per key press, never on repeat");
+		press({});
+		Check(!press(EffectMenu::kEnter, 0.016f, false) && !press(EffectMenu::kEnter), "Closing a message box with Enter starts nothing");
+		press({});
+
+		press(EffectMenu::kUp);
+		Check(menu.selected == count - 1 && menu.First(count) == count - EffectMenu::kRows, "Wrap to the end");
+		press({});
+		press(EffectMenu::kDown);
+		Check(menu.selected == 0 && menu.First(count) == 0, "Wrap to the start");
+		press(EffectMenu::kDown, 0.1f);
+		Check(menu.selected == 0, "No repeat after a short press");
+		press(EffectMenu::kDown, 0.35f);
+		press(EffectMenu::kDown, 0.1f);
+		Check(menu.selected == 2, "Holding the key scrolls");
+		press({});
+		press(EffectMenu::kPageDown);
+		Check(menu.selected == 2 + EffectMenu::kRows && menu.First(count) + EffectMenu::kRows / 2 == menu.selected, "Next page, selection centered");
+		for (int i = 0; i < 20; ++i) {
+			press({});
+			press(EffectMenu::kPageDown);
+		}
+		Check(menu.selected == count - 1, "Paging stops at the end");
+		Check(EffectMenu{}.First(3) == 0, "Short list");
+
+		menu.Say("warning", true);
+		Check(menu.Confirmed() && menu.Message() == "warning", "Ask before permanent effects");
+		press({});
+		press(EffectMenu::kUp);
+		Check(!menu.Confirmed() && menu.Message().empty(), "Another selection cancels the confirmation");
+		menu.Say("warning", true);
+		press({}, 6.0f);
+		Check(!menu.Confirmed(), "The confirmation expires");
+		Check(EffectMenu::SortKey("Überall") < EffectMenu::SortKey("Unsichtbar") && EffectMenu::SortKey("Süß") == "suss", "Umlauts sort with their letter");
+
+		HUDSnapshot frame;
+		frame.visible = frame.streamerMode = true;
+		frame.menu.shown = true;
+		Check(frame.DrawGameFrame() && !frame.InGame(), "Menu in the game even in OBS mode");
+		frame.visible = false;
+		Check(!frame.DrawGameFrame(), "No menu over a loading screen");
+		Check(Config{}.hotkeyEffectMenu.vk == 0x76 && Config{}.hotkeyEffectMenu.ctrl, "Ctrl+F7 opens the menu");
 	}
 
 	void TestSelection()
@@ -821,6 +961,9 @@ int main()
 	try {
 		TestEffects();
 		TestEffectConflicts();
+		TestCrowd();
+		TestSpawnLimit();
+		TestEffectMenu();
 		TestSelection();
 		TestTeleportTargets();
 		TestTriggerCircles();

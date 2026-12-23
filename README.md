@@ -125,6 +125,7 @@ On the right the choices appear above the active effects. The corresponding `[UI
 | **End** | Pause / resume chaos |
 | **Page Down** | Trigger the next effect right away (ends a running vote) |
 | **Page Up** | Test mode: trigger all effects one after another |
+| **Ctrl+F7** | [Effect menu](#effect-menu): start or stop a particular effect |
 | **Ctrl+F8** | Reset the player and camera, including after death before the loading screen |
 | **Insert** | Twitch: sign in again / switch account (only with chat messages) |
 | **Ctrl+F10** | Switch the chaos HUD between the game and [OBS only](#streamer-mode-in-obs) for this session |
@@ -132,6 +133,14 @@ On the right the choices appear above the active effects. The corresponding `[UI
 The keys can be changed by name in `SKSE\Plugins\TotallySkyrimChaos.ini` under `[Hotkeys]`, e.g. `sToggle = F7`,
 `sNextEffect = Ctrl+N` or `sTestMode = none`. F5 and F9 are quicksave and quickload in Skyrim, so don't use them.
 The keys do nothing while the console (`~`) is open.
+
+### Effect menu
+
+**Ctrl+F7** (`sEffectMenu`) opens a list of all effects in the game, including those with weight `0`.
+Select with **Up/Down**, page with **Left/Right** and press **Enter** to start the effect. Pressing **Enter** on a
+running timed effect ends it. You can keep walking and fighting meanwhile. The countdown and trigger circles wait
+until you close the menu with **Ctrl+F7**. If an effect cannot start, the menu tells you why. Conflict rules still
+apply. *Every NPC Dies* asks you to press **Enter** twice. The menu never appears in OBS browser source output.
 
 ### Reset player
 
@@ -257,7 +266,7 @@ and opens the login in the browser once.
 A Dragon! Again?! · Ambush! · Angry Mob · Chicken Army · It's Raining Cheese · Instant Death ·
 Fast Travel to Nowhere · Where Am I? · Jail Time · Tripped Over Your Own Feet ·
 Divine Mercy · 1000 Septims! · Ultimate Wealth · Tax Audit: Bankrupt · Butterfingers · FUS RO DAH! ·
-Sudden Weather Change · Every NPC Dies · Wild Beasts · Half the Wait · Twice the Wait ·
+Sudden Weather Change · Every NPC Dies · Wild Beasts · Surprise Colleagues · Half the Wait · Twice the Wait ·
 5 Healing Potions · 5 Stamina Potions · 5 Magicka Potions · 5 Poison Bottles
 
 **Timed**
@@ -281,6 +290,10 @@ cannot run together. **Peace, Love and Sweetrolls** prevents new ambushes.
   effects independently in the config tool under *Player*.
 - **Wild Beasts** spawns one to three random attackers, including sabre cats, bears, wolves, trolls and frostbite
   spiders. **Ambush!** keeps its wider pool.
+- **Surprise Colleagues** (`surprise_colleagues`) brings a mixed crowd of hostile monsters: 10 to 14 outdoors, 7 to 9
+  indoors. Each kind appears once before any repeats. Strong ones can be among them at any level.
+- Spawn effects stop once **40 living spawned characters** are near you. That also covers repeated starts from the
+  effect menu. Defeat some of them or move on to make room.
 - **Battle Music** requests Skyrim's combat music for the configured short duration, even outside combat.
   **Run for Your Lives!** makes nearby NPCs flee from you for 15 seconds. Scripted scenes take priority.
 - **Half the Wait** and **Twice the Wait** change only the countdown to the next effect, including the Twitch
@@ -301,8 +314,9 @@ cannot run together. **Peace, Love and Sweetrolls** prevents new ambushes.
   bar. **Swim Anywhere** plays the swimming animation on land and restarts it when you land after a jump.
   Animation mods and camera perspective can affect what you see.
 - **Noclip** and **Swim Anywhere** resume after fast travel for the time left on their timers.
-- **Women Swarm You** and **Men Swarm You** direct nearby available adults around you. Their paths depend on
-  walkable ground.
+- **Women Swarm You** and **Men Swarm You** make nearby adults come running, surround you and follow you for
+  20 seconds. Temporary extras fill the crowd up to about 16 people outdoors and 10 indoors, so it also works in
+  the wilderness. The extras are harmless and disappear afterwards. Everyone else returns to their routine.
 - **Invincible** (`god_mode`) protects against damage. Its timer appears only after Skyrim confirms God Mode.
   Opening menus and moving through doors keep protection active. **End** pauses it along with chaos.
   While protected, you cannot roll **Slow Poison**, **Instant Death**, **Infinite Stamina** or **Infinite Magicka**.
@@ -359,7 +373,7 @@ can also kill quest NPCs with a single melee hit. Deaths can permanently break q
    destination. With circles enabled, explore outdoors and look for `Trigger circle:` when an extra effect starts.
 7. Test **Ctrl+F8** while alive and just after death, once in each camera view. Check movement, camera switching,
    equipped gear, favorites and enchanted items. Look for `Player reset:` in the log.
-8. For a targeted test, enable just one effect in the config tool and press **Page Down**. With **Invisible**,
+8. For a targeted test, open the effect menu with **Ctrl+F7** and start the effect with **Enter**. With **Invisible**,
    cross a loading door, loot a container and make a sneak kill. Check detection again after the timer expires.
 9. With **NPCs Ignore You**, test theft and assault in sight of a guard, with and without a prior bounty.
    Compare both balances before and after the effect. Repeat with **F5** and **F9** during the effect.
@@ -618,6 +632,7 @@ unter `[UI]` (`0` für links, `1` für rechts).
 | **Ende** | Chaos pausieren / fortsetzen |
 | **Bild ab** | Sofort den nächsten Effekt auslösen (beendet eine laufende Abstimmung) |
 | **Bild auf** | Testmodus: alle Effekte der Reihe nach auslösen |
+| **Strg+F7** | [Effektmenü](#effektmenü): einen bestimmten Effekt starten oder beenden |
 | **Strg+F8** | Spieler und Kamera zurücksetzen, auch nach dem Tod vor dem Ladebildschirm |
 | **Einfg** | Twitch: neu anmelden / Konto wechseln (nur mit Chatnachrichten) |
 | **Strg+F10** | Für diese Spielsitzung zwischen der Chaos-Anzeige im Spiel und [nur in OBS](#streamer-modus-in-obs) wechseln |
@@ -625,6 +640,15 @@ unter `[UI]` (`0` für links, `1` für rechts).
 Die Tasten lassen sich in `SKSE\Plugins\TotallySkyrimChaos.ini` unter `[Hotkeys]` mit Namen ändern, z. B.
 `sToggle = F7`, `sNextEffect = Strg+N` oder `sTestMode = keine`. F5 und F9 sind in Skyrim Schnellspeichern
 und Schnellladen, die solltest du nicht verwenden. In der Konsole (`^`) reagieren die Tasten nicht.
+
+### Effektmenü
+
+**Strg+F7** (`sEffectMenu`) öffnet im Spiel eine Liste aller Effekte, auch derer mit Gewichtung `0`.
+Mit **Pfeil hoch/runter** wählst du aus, mit **Pfeil links/rechts** blätterst du. **Enter** startet den Effekt.
+Läuft ein Zeiteffekt schon, beendet **Enter** ihn. Du kannst dabei weiter laufen und kämpfen. Countdown und
+Triggerkreise warten, bis du das Menü mit **Strg+F7** schließt. Kann ein Effekt nicht starten, nennt das Menü den
+Grund. Die Konfliktregeln gelten weiterhin. Bei *Jeder NPC stirbt* musst du **Enter** zweimal drücken.
+In der OBS-Browserquelle erscheint das Menü nicht.
 
 ### Spieler zurücksetzen
 
@@ -756,7 +780,7 @@ Client-ID gehört, und öffnet einmal die Anmeldung im Browser.
 Ein Drache! Schon wieder?! · Hinterhalt! · Wütender Mob · Hühner-Armee · Käseregen · Sofort tot ·
 Schnellreise ins Ungewisse · Wo bin ich? · Knastleben · Über die eigenen Füße gestolpert ·
 Göttliche Gnade · 1000 Septime! · Ultimativer Reichtum · Steuerprüfung: Bankrott · Butterfinger · FUS RO DAH! ·
-Wetterumschwung · Jeder NPC stirbt · Wilde Bestien · Halbe Wartezeit · Doppelte Wartezeit ·
+Wetterumschwung · Jeder NPC stirbt · Wilde Bestien · Überraschungs-Kollegen · Halbe Wartezeit · Doppelte Wartezeit ·
 5 Heiltränke · 5 Ausdauertränke · 5 Magickatränke · 5 Giftfläschchen
 
 **Zeitgesteuert**
@@ -780,6 +804,11 @@ prüft die Mod bei der Auswertung die nächste Option. Passt kein Effekt, starte
   dabei unterscheiden. Im Konfig-Tool kannst du die vier Effekte unter *Spieler* einzeln gewichten.
 - **Wilde Bestien** lässt ein bis drei zufällige Angreifer erscheinen, darunter Säbelzahntiger, Bären, Wölfe,
   Trolle und Frostbissspinnen. **Hinterhalt!** behält seine größere Auswahl.
+- **Überraschungs-Kollegen** (`surprise_colleagues`) schickt dir eine bunt gemischte Gruppe feindlicher Monster:
+  im Freien 10 bis 14, in Innenräumen 7 bis 9. Jede Art kommt einmal vor, bevor sich eine wiederholt.
+  Auch auf niedriger Stufe können starke Gegner dabei sein.
+- Spawn-Effekte hören auf, sobald **40 lebende erzeugte Figuren** in deiner Nähe sind. Das gilt auch, wenn du sie im
+  Effektmenü mehrmals startest. Besiege einige davon oder geh weiter, dann ist wieder Platz.
 - **Kampfmusik** fordert auch außerhalb eines Kampfes Skyrims Kampfmusik für die eingestellte kurze Dauer an.
   Bei **Rette sich, wer kann!** fliehen NPCs in der Nähe 15 Sekunden lang vor dir. Geskriptete Szenen haben Vorrang.
 - **Halbe Wartezeit** und **Doppelte Wartezeit** ändern nur die Zeit bis zum nächsten Effekt, einschließlich
@@ -802,8 +831,10 @@ prüft die Mod bei der Auswertung die nächste Option. Passt kein Effekt, starte
   ab und startet sie nach einem Sprung bei der Landung erneut. Animationsmods und Kameraperspektive können
   die Darstellung beeinflussen.
 - **Noclip** und **Überall schwimmen** laufen nach einer Schnellreise für die verbleibende Zeit weiter.
-- **Frauenschwarm** und **Männerschwarm** lassen verfügbare erwachsene NPCs aus der Nähe um dich herumlaufen,
-  soweit es das Gelände zulässt.
+- Bei **Frauenschwarm** und **Männerschwarm** laufen erwachsene NPCs aus der Nähe zu dir, umringen dich und
+  folgen dir 20 Sekunden lang. Vorübergehende Zusatzfiguren füllen den Schwarm im Freien auf etwa 16 und in
+  Innenräumen auf 10 Personen auf. So klappt es auch in der Wildnis. Die Zusatzfiguren sind harmlos und
+  verschwinden danach wieder. Alle anderen kehren zu ihrem Alltag zurück.
 - **Unverwundbar** (`god_mode`) schützt vor Schaden. Der Timer erscheint erst, wenn Skyrim den God Mode bestätigt.
   In Menüs und beim Wechsel durch Türen bleibt der Schutz erhalten. **Ende** pausiert ihn zusammen mit dem Chaos.
   Während des Schutzes sind **Schleichendes Gift**, **Sofort tot**, **Unendliche Ausdauer** und **Unendliche
@@ -867,7 +898,7 @@ Todesfälle können Quests dauerhaft unspielbar machen.
    im Freien umherlaufen und beim Start eines zusätzlichen Effekts nach `Trigger circle:` suchen.
 7. **Strg+F8** lebend und direkt nach dem Tod in beiden Perspektiven testen. Bewegung, Kamerawechsel, Ausrüstung,
    Favoriten und verzauberte Gegenstände prüfen. Im Log nach `Player reset:` suchen.
-8. Für einen gezielten Test nur einen Effekt im Konfig-Tool aktivieren und **Bild ab** drücken. Mit **Unsichtbar**
+8. Für einen gezielten Test mit **Strg+F7** das Effektmenü öffnen und den Effekt mit **Enter** starten. Mit **Unsichtbar**
    durch eine Tür mit Ladebildschirm gehen, eine Truhe plündern und einen Schleichangriff mit Todesfolge ausführen.
    Nach Ablauf des Timers die Erkennung erneut prüfen.
 9. Mit **NPCs ignorieren dich** vor einer Wache stehlen und jemanden angreifen, einmal mit und einmal ohne
